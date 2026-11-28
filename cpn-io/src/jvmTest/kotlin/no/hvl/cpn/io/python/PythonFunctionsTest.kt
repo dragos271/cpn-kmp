@@ -134,8 +134,122 @@ class PythonFunctionsTest {
     }
 
     @Test
+    fun aValueThatCannotBeSentBackIsAnErrorAndPythonKeepsRunning() {
+        File(directory, "odd.py").writeText("def odd():\n    return object()\ndef fine():\n    return 4\n")
+        val python =
+            PythonFunctions(
+                listOf(PythonBinding("odd", "odd.py", "odd"), PythonBinding("fine", "odd.py", "fine")),
+                directory.path,
+                assertNotNull(platformLauncher()),
+            )
+        val e = assertFailsWith<ExternalFunctionException> { python.lookup("odd")!!.call(emptyList()) }
+        assertTrue("odd in odd.py raised TypeError: cannot return" in e.message!!, e.message)
+        assertEquals(4L, python.lookup("fine")!!.call(emptyList()))
+    }
+
+    @Test
     fun printingInPythonDoesNotDisturbTheModel() {
         File(directory, "chatty.py").writeText("def chatty():\n    print('hello from Python')\n    return 3\n")
         assertEquals("5`3", outAfterRun("(* @python chatty.py chatty *)\nfun chatty () : int = 0;", "chatty ()", 1))
+    }
+
+    private fun writeDraws() =
+        File(directory, "draws.py").writeText(
+            """
+            import random
+            def draw(n, scale):
+                return n * scale + random.randint(0, 1000)
+            """.trimIndent(),
+        )
+
+    private val draws = "(* @python draws.py draw *)\nfun draw (n : INT, scale : INT) : int = 0;"
+
+    @Test
+    fun simulationsCallingPythonInTurnKeepTheirOwnRandomNumbers() {
+        writeDraws()
+        val alone = outAfterRun(draws, "draw (n, 10000)", seed = 1)
+        // Two models (two sessions in the one Python process) step in turn: A's draws must not change.
+        val a = Simulator(assertNotNull(open(draws, "draw (n, 10000)").net), 1)
+        val b = Simulator(assertNotNull(open(draws, "draw (n, 10000)").net), 2)
+        repeat(10) {
+            a.step()
+            b.step()
+        }
+        val out =
+            a.flatNet.net.pages
+                .single()
+                .places
+                .single { it.name.contains("Out") }
+        assertEquals(alone, a.marking.tokensOf(out))
+    }
+
+    @Test
+    fun simulationsOnTwoThreadsGetTheSameResultsAsOneAfterTheOther() {
+        writeDraws()
+        val expected = listOf(1L, 2L).associateWith { outAfterRun(draws, "draw (n, 10000)", it) }
+        val results = java.util.concurrent.ConcurrentHashMap<Long, MutableList<String>>()
+        val threads =
+            listOf(1L, 2L).map { seed ->
+                Thread {
+                    repeat(20) {
+                        results.getOrPut(seed) { java.util.Collections.synchronizedList(mutableListOf()) } +=
+                            outAfterRun(draws, "draw (n, 10000)", seed)
+                    }
+                }.apply { start() }
+            }
+        threads.forEach { it.join() }
+        for (seed in listOf(1L, 2L)) assertEquals(List(20) { expected.getValue(seed) }, results.getValue(seed), "seed $seed")
+    }
+
+    @Test
+    fun aCallThatTakesTooLongStopsPythonAndTheNextCallStartsItAgain() {
+        File(directory, "slow.py").writeText("import time\ndef slow():\n    time.sleep(30)\n    return 1\ndef fast():\n    return 7\n")
+        val python =
+            PythonFunctions(
+                listOf(PythonBinding("slow", "slow.py", "slow"), PythonBinding("fast", "slow.py", "fast")),
+                directory.path,
+                assertNotNull(platformLauncher()),
+                timeoutMillis = 1000,
+            )
+        val started = System.nanoTime()
+        val e = assertFailsWith<ExternalFunctionException> { python.lookup("slow")!!.call(emptyList()) }
+        assertTrue("slow in slow.py did not answer within 1.0 s" in e.message!!, e.message)
+        assertTrue(System.nanoTime() - started < 10_000_000_000, "stopped well before the 30 s sleep ends")
+        assertEquals(7L, python.lookup("fast")!!.call(emptyList()))
+    }
+
+    private val hasNumpy: Boolean by lazy {
+        runCatching { ProcessBuilder(pythonCommand(), "-c", "import numpy").start().waitFor() == 0 }.getOrDefault(false)
+    }
+
+    @Test
+    fun numpyValuesAreConvertedAndItsRandomNumbersFollowTheSeed() {
+        if (!hasNumpy) {
+            println("NumPy is not installed for ${pythonCommand()}: skipped")
+            return
+        }
+        File(directory, "np_draws.py").writeText(
+            """
+            import numpy as np
+            def draw(n, scale):
+                return n * scale + np.random.randint(0, 1000)
+            def vector():
+                return np.arange(3)
+            def mean():
+                return np.mean([1.0, 2.0])
+            """.trimIndent(),
+        )
+        val declarations = "(* @python np_draws.py draw *)\nfun draw (n : INT, scale : INT) : int = 0;"
+        val a = outAfterRun(declarations, "draw (n, 10000)", seed = 1)
+        assertEquals(a, outAfterRun(declarations, "draw (n, 10000)", seed = 1), "same seed, same NumPy draws")
+        assertNotEquals(a, outAfterRun(declarations, "draw (n, 10000)", seed = 2), "another seed, other NumPy draws")
+        val python =
+            PythonFunctions(
+                listOf(PythonBinding("vector", "np_draws.py", "vector"), PythonBinding("mean", "np_draws.py", "mean")),
+                directory.path,
+                assertNotNull(platformLauncher()),
+            )
+        assertEquals(listOf(0L, 1L, 2L), python.lookup("vector")!!.call(emptyList()), "an array becomes a list")
+        assertEquals(1.5, python.lookup("mean")!!.call(emptyList()), "numpy.float64 becomes a real")
     }
 }

@@ -47,8 +47,14 @@ function may return a tuple or a NumPy value where a list or a number is expecte
 ## Randomness and reproducibility
 
 Every simulation run tells Python its seed: `random` and, if the functions use it, NumPy are
-seeded with it. The same seed gives the same run, and replications in a performance report
-(`cpn perf`) each get their own seed. Use `random` or `numpy.random`, not other generators.
+seeded with it (NumPy also when the file imports it only after the run started). The same seed
+gives the same run, and replications in a performance report (`cpn perf`) each get their own seed.
+Use `random` or `numpy.random` (`numpy.random.randint`, not `numpy.random.default_rng()`), not other
+generators.
+
+Simulations that call Python at the same time, e.g. a performance study in the app while a model is
+stepped, wait for each other's calls and each keep their own random state, so neither changes the
+other's random numbers.
 
 ## Practicalities
 
@@ -58,6 +64,11 @@ seeded with it. The same seed gives the same run, and replications in a performa
   needs it. A changed `.py` file is loaded again at the start of the next simulation, so the
   functions can be edited while the app is open.
 - `print` in Python goes to standard error, so it can be used for debugging.
+- **A call that takes longer than 60 seconds** stops Python with an error naming the function; the
+  next call starts Python again. Set `CPN_PYTHON_TIMEOUT` to the seconds a call may take, e.g. for a
+  function that fits a model to a large data file on its first call.
+- A value that cannot be sent back to the model (e.g. a Python object) is an error naming the
+  function; Python keeps running.
 - Mistakes are reported before a command-line run starts: a missing file, a missing function, or
   an exception while loading the file. Errors during the run name the function and its
   declaration, e.g. `declarations:12:5: external function delaySection: delay_section in
@@ -73,5 +84,7 @@ seeded with it. The same seed gives the same run, and replications in a performa
 - `cpn-io`: `PythonFunctions` (annotations, the JSON protocol over standard input and output, the
   Python side of it), and the process launcher, which exists on the JVM only (command line and
   desktop app).
-- Tests: `ExternalFunctionTest` (conversion and errors, every platform), `PythonFunctionsTest`
-  (with a real Python, JVM).
+- Tests: `ExternalFunctionTest` (conversion and errors, every platform); `PythonFunctionsTest` (with
+  a real Python, JVM: values, seeds, changed files, mistakes, two simulations at once, the timeout,
+  NumPy); `PythonQueueTest` (an M/M/1 queue with Python service times agrees with queueing theory).
+  CI runs them on Linux, macOS and Windows with NumPy installed.

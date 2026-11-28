@@ -288,6 +288,10 @@ later Python package).
   error naming the function and its declaration (`ExternalFunctionTest`, `PythonFunctionsTest`).
 - Seeded: the same seed gives the same run, other seeds other runs.
 - Overhead: about 50–70 µs per call ([python-functions.md](python-functions.md#practicalities)).
+- Hardened 2026-11-28: simulations calling Python at the same time are locked and keep their own
+  random state; a call that does not answer within 60 s (`CPN_PYTHON_TIMEOUT`) stops Python and is
+  reported; NumPy arrays and values are returned correctly and NumPy follows the seed; an M/M/1 queue
+  with Python service times agrees with queueing theory (`PythonQueueTest`), in CI with NumPy.
 - Not yet checked by hand: opening an annotated model in CPN Tools (needs Windows or Wine); the
   annotation is an ordinary comment there.
 

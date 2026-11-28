@@ -37,6 +37,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
+      # Python with NumPy, for the tests of Python functions in models (F13).
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install NumPy
+        run: python -m pip install numpy
       - name: Cache Kotlin/Native toolchain
         uses: actions/cache@v6
         with:

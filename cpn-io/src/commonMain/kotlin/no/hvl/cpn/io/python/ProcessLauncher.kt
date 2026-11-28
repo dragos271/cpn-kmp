@@ -2,10 +2,14 @@ package no.hvl.cpn.io.python
 
 /** A running process that reads and writes lines of text (F13: the Python process). */
 public interface LineChannel {
-    public fun send(line: String)
-
-    /** The next line the process writes, or null if it has ended. */
-    public fun receive(): String?
+    /**
+     * Sends [line] and returns the line the process answers with, or null if it has ended.
+     * @throws ProcessTimeoutException if no answer comes within [timeoutMillis]; the process is then stopped.
+     */
+    public fun exchange(
+        line: String,
+        timeoutMillis: Long,
+    ): String?
 
     /** What the process wrote to standard error so far (for error messages). */
     public fun errors(): String
@@ -23,9 +27,19 @@ public fun interface ProcessLauncher {
         command: List<String>,
         directory: String?,
     ): LineChannel
+
+    /**
+     * Runs [block] while no other thread runs a block of this launcher: exchanges with a shared
+     * process must not interleave, or one caller would read another's answer.
+     */
+    public fun <T> locked(block: () -> T): T = block()
 }
 
 public class ProcessStartException(
+    message: String,
+) : RuntimeException(message)
+
+public class ProcessTimeoutException(
     message: String,
 ) : RuntimeException(message)
 
@@ -34,3 +48,6 @@ public expect fun platformLauncher(): ProcessLauncher?
 
 /** The Python command: `CPN_PYTHON` if set, otherwise `python3` (`python` on Windows). */
 internal expect fun pythonCommand(): String
+
+/** How long a Python call may take: `CPN_PYTHON_TIMEOUT` seconds if set, otherwise 60 seconds. */
+internal expect fun pythonTimeoutMillis(): Long

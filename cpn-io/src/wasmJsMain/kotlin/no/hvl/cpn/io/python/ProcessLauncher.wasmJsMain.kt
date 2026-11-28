@@ -4,3 +4,5 @@ package no.hvl.cpn.io.python
 public actual fun platformLauncher(): ProcessLauncher? = null
 
 internal actual fun pythonCommand(): String = "python3"
+
+internal actual fun pythonTimeoutMillis(): Long = 60_000

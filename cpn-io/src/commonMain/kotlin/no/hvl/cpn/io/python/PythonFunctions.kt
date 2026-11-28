@@ -34,8 +34,13 @@ public data class PythonBinding(
  *
  * Python is started when it is first needed (a simulation starts, or a function is called) and one
  * process is shared by every model in this program, so recompiling a model while it is edited does
- * not start new processes. A file that changed on disk is loaded again when the next simulation starts. Every simulation's seed
- * is passed on, so random numbers drawn in Python (`random`, NumPy) repeat for the same seed.
+ * not start new processes. A file that changed on disk is loaded again when the next simulation
+ * starts. Every simulation's seed is passed on, so random numbers drawn in Python (`random`, NumPy)
+ * repeat for the same seed.
+ *
+ * Calls from several threads (a performance study while a simulation is stepped) wait for each
+ * other, and each instance keeps its own random state in Python, so they do not change each other's
+ * random numbers. A call that takes longer than [timeoutMillis] stops Python; the next call starts it again.
  *
  * @param directory where relative file names are looked up: the model file's folder.
  */
@@ -44,10 +49,13 @@ public class PythonFunctions(
     directory: String?,
     private val launcher: ProcessLauncher,
     private val python: String = pythonCommand(),
+    private val timeoutMillis: Long = pythonTimeoutMillis(),
 ) : ExternalFunctions {
     private val files = bindings.associate { it.name to resolve(it.file, directory) }
     private val byName = bindings.associateBy { it.name }
-    private val loaded = HashSet<String>()
+
+    /** This instance's random state in the shared Python process. */
+    private val session = launcher.locked { ++sessions }
 
     override fun lookup(name: String): ExternalFunction? {
         val binding = byName[name] ?: return null
@@ -60,7 +68,16 @@ public class PythonFunctions(
      * @throws ExternalFunctionException if Python cannot be started or a file or function is missing.
      */
     public fun check() {
-        for (b in bindings) ensureLoaded(b)
+        for (b in bindings) {
+            request(
+                buildJsonObject {
+                    put("op", "load")
+                    put("file", files.getValue(b.name))
+                    put("function", b.function)
+                },
+                "loading ${b.file} for ${b.name}",
+            )
+        }
     }
 
     /**
@@ -78,25 +95,12 @@ public class PythonFunctions(
         }
     }
 
-    private fun ensureLoaded(binding: PythonBinding) {
-        if (binding.name in loaded) return
-        request(
-            buildJsonObject {
-                put("op", "load")
-                put("file", files.getValue(binding.name))
-                put("function", binding.function)
-            },
-            "loading ${binding.file} for ${binding.name}",
-        )
-        loaded += binding.name
-    }
-
     private fun call(
         binding: PythonBinding,
         arguments: List<Any?>,
-    ): Any? {
-        ensureLoaded(binding)
-        return fromJson(
+    ): Any? =
+        // Python loads the file at the first call, if check() has not already.
+        fromJson(
             request(
                 buildJsonObject {
                     put("op", "call")
@@ -107,25 +111,35 @@ public class PythonFunctions(
                 "${binding.function} in ${binding.file}",
             ),
         )
-    }
 
     private fun request(
         message: JsonObject,
         what: String = "Python",
     ): JsonElement? {
-        val channel =
-            try {
-                shared(launcher, python)
-            } catch (e: ProcessStartException) {
-                throw ExternalFunctionException("Python is needed for ${bindings.joinToString { it.name }}, but ${e.message}")
+        val line = JsonObject(message + ("session" to JsonPrimitive(session))).toString()
+        val answer =
+            launcher.locked {
+                val channel =
+                    try {
+                        shared(launcher, python)
+                    } catch (e: ProcessStartException) {
+                        throw ExternalFunctionException("Python is needed for ${bindings.joinToString { it.name }}, but ${e.message}")
+                    }
+                try {
+                    channel.exchange(line, timeoutMillis)
+                        ?: run {
+                            processes.remove(python)
+                            throw ExternalFunctionException("the Python process ended. ${channel.errors().trim()}".trim())
+                        }
+                } catch (e: ProcessTimeoutException) {
+                    processes.remove(python)
+                    throw ExternalFunctionException(
+                        "$what did not answer within ${timeoutMillis / 1000.0} s, so Python was stopped " +
+                            "(set CPN_PYTHON_TIMEOUT to the seconds a call may take)",
+                    )
+                }
             }
-        channel.send(message.toString())
-        val line = channel.receive()
-        if (line == null) {
-            processes.remove(python)
-            throw ExternalFunctionException("the Python process ended. ${channel.errors().trim()}".trim())
-        }
-        val reply = Json.parseToJsonElement(line).jsonObject
+        val reply = Json.parseToJsonElement(answer).jsonObject
         reply["error"]?.let { throw ExternalFunctionException("$what raised ${(it as JsonPrimitive).content}") }
         return reply["ok"]
     }
@@ -134,8 +148,11 @@ public class PythonFunctions(
         private val ANNOTATION =
             Regex("""\(\*\s*@python\s+(\S+)\s+([A-Za-z_]\w*)\s*\*\)\s*fun\s+([A-Za-z][\w']*)""")
 
-        /** Python processes by command, shared by all models. */
+        /** Python processes by command, shared by all models; used under the launcher's lock. */
         private val processes = HashMap<String, LineChannel>()
+
+        /** The last session number given to an instance; used under the launcher's lock. */
+        private var sessions = 0L
 
         /** The `@python` annotations in [declarations], in order. */
         public fun annotations(declarations: String): List<PythonBinding> =
@@ -225,7 +242,39 @@ public class PythonFunctions(
                     module = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(module)
                     modules[full] = (module, changed)
+                    seed_numpy()
                 return modules[full][0]
+            # Each model instance (a "session") keeps its own random state, so simulations that call
+            # Python in turn do not change each other's random numbers. NumPy is seeded when it is
+            # loaded, if a model file imports it only after the simulation started.
+            current = None
+            states = {}
+            numpy_seed = None
+            def numpy_state():
+                numpy = sys.modules.get("numpy")
+                return numpy.random.get_state() if numpy is not None else None
+            def switch(session):
+                global current, numpy_seed
+                if session == current:
+                    return
+                if current is not None:
+                    states[current] = (random.getstate(), numpy_state(), numpy_seed)
+                    while len(states) > 64:
+                        states.pop(next(iter(states)))
+                saved = states.pop(session, None)
+                if saved is not None:
+                    random.setstate(saved[0])
+                    numpy = sys.modules.get("numpy")
+                    if saved[1] is not None and numpy is not None:
+                        numpy.random.set_state(saved[1])
+                    numpy_seed = saved[2]
+                current = session
+            def seed_numpy():
+                global numpy_seed
+                numpy = sys.modules.get("numpy")
+                if numpy_seed is not None and numpy is not None:
+                    numpy.random.seed(numpy_seed % 4294967296)
+                    numpy_seed = None
             functions = {}
             def function(path, name):
                 module = load(path)
@@ -238,16 +287,18 @@ public class PythonFunctions(
                 functions[(path, name)] = (module, f)
                 return f
             def plain(o):
-                if hasattr(o, "item"):
-                    return o.item()
+                # NumPy arrays and scalars (tolist() gives a list, or a Python number for a scalar).
                 if hasattr(o, "tolist"):
                     return o.tolist()
+                if hasattr(o, "item"):
+                    return o.item()
                 if isinstance(o, (tuple, set)):
                     return list(o)
                 raise TypeError("cannot return %r to the model" % (o,))
             for line in sys.stdin:
                 request = json.loads(line)
                 try:
+                    switch(request.get("session"))
                     op = request["op"]
                     if op == "call":
                         result = function(request["file"], request["function"])(*request["args"])
@@ -257,14 +308,14 @@ public class PythonFunctions(
                     elif op == "seed":
                         checked.clear()
                         random.seed(request["seed"])
-                        numpy = sys.modules.get("numpy")
-                        if numpy is not None:
-                            numpy.random.seed(request["seed"] % 4294967296)
+                        numpy_seed = request["seed"]
+                        seed_numpy()
                         result = None
-                    reply = {"ok": result}
+                    # Converted here, so a value that cannot be sent back is an error, not a crash.
+                    answer = json.dumps({"ok": result}, default=plain)
                 except Exception as e:
-                    reply = {"error": "%s: %s" % (type(e).__name__, e)}
-                out.write(json.dumps(reply, default=plain) + "\n")
+                    answer = json.dumps({"error": "%s: %s" % (type(e).__name__, e)})
+                out.write(answer + "\n")
                 out.flush()
             """.trimIndent()
     }

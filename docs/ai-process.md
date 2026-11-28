@@ -124,6 +124,8 @@ Results on 2026-11-09:
 | M16 | Fairness: a transition counts as impartial whenever it is ever enabled (added with T3.4) | Caught |
 | M17 | Multisets are not lists in the type checker (added with T2.10) | Caught |
 | M18 | A list on a list place is read as a multiset of its elements (added with T2.10) | Caught |
+| M19 | Python calls are not locked, so two simulations can read each other's answers (added 2026-11-28) | Caught |
+| M20 | Simulations share Python's random state instead of keeping their own (added 2026-11-28) | Caught |
 
 M5 and M6 showed real gaps: the whole suite was green with a wrong guard rule. Both now have tests
 in `cpn-lang/.../eval/InscriptionsTest.kt`, and re-running the script reports both as caught. Every
@@ -193,3 +195,5 @@ This list is kept for the thesis's discussion of threats to validity.
 | Trying every Python error case by hand | An error in a Python function was located with the arc's source text but the declaration's position, and crashed while being reported (`Offset 646 outside 0..19`) | 2026-11-25 |
 | Running a first, larger pathology lab model | Each step listed every binding of every transition (thousands, with 300 machine slots), matched tokens still in progress, and hashed every new marking: 6 500 steps/s. Listing only the chosen transition's bindings, skipping unavailable tokens and hashing lazily gave 27 500 steps/s, with identical results. Textbook models were too small to show it | 2026-11-25 |
 | A test written before the change | Rechecking Python files only once a second missed edits made within the second; `aChangedFileIsLoadedAgain` failed, and files are now rechecked at each simulation start | 2026-11-25 |
+| Asking "how do you know it works?" and listing what no test covered | Calls to the shared Python process were not locked, so a performance study and a stepped simulation could read each other's answers; and simulations shared Python's random state, so one changed the other's random numbers. No test ran two simulations at once | 2026-11-28 |
+| A NumPy test written for that review | A Python function returning a NumPy array crashed the Python process (the conversion tried `.item()` before `.tolist()`), and any value that could not be converted ended the process instead of reporting an error. The guide already promised arrays worked | 2026-11-28 |
