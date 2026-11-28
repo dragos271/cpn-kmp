@@ -27,13 +27,17 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -209,8 +213,18 @@ private fun PerformanceTab(
     var results by remember(net) { mutableStateOf<List<Scenario>?>(null) }
     var usedSeed by remember(net) { mutableStateOf(1L) }
     var error by remember(net) { mutableStateOf<String?>(null) }
+    // Counts finished studies, so the page scrolls to the results after each one (and not when the tab is reopened).
+    var finished by remember(net) { mutableStateOf(0) }
     if (!visible) return
     val clipboard = LocalClipboardManager.current
+    val scroll = rememberScrollState()
+    var resultsTop by remember { mutableStateOf(0f) }
+    LaunchedEffect(finished) {
+        if (finished == 0) return@LaunchedEffect
+        // Wait for the results to be laid out, then bring their heading to the top.
+        withFrameNanos { }
+        scroll.animateScrollTo(resultsTop.toInt())
+    }
 
     fun run() {
         error = null
@@ -242,6 +256,7 @@ private fun PerformanceTab(
                             }
                         }
                     usedSeed = runSeed
+                    finished++
                 } catch (e: CancellationException) {
                     error = "Stopped."
                 } catch (e: StudyException) {
@@ -254,7 +269,7 @@ private fun PerformanceTab(
             }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Runs the model several times with different seeds and reports each monitor's mean with a 95 % confidence " +
                 "interval, as `cpn perf` does. Scenarios compare declared values, e.g. WORKERS=2,3,4 (several: separate with ;).",
@@ -298,7 +313,7 @@ private fun PerformanceTab(
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         results?.let { list ->
-            HorizontalDivider()
+            HorizontalDivider(Modifier.onGloballyPositioned { resultsTop = it.positionInParent().y })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Results", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = { clipboard.setText(AnnotatedString(formatReport(list, usedSeed, markdown = true))) }) {
