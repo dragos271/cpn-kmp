@@ -66,6 +66,12 @@ Places and transitions are named as in the standard report (`Page'Name 1`); `Pag
 `Name` work when they are unambiguous. Without `--monitors`, every place's size and every
 transition's rate are measured.
 
+**In the app** (Analyse, tab Performance) the monitors are a table: a row per monitor with its name,
+what it measures ("Tokens on a place", "How often it occurs", "A value when it occurs"), the place or
+transition, and that type's options ("Only tokens available now"; the value and "only when" for
+observations). **Load…** reads a monitor file into the table, **Edit as JSON** shows the same
+monitors in this file format, and the table is checked exactly as a file is before a study runs.
+
 ## Comparing scenarios
 
 `--set` with several values runs one scenario per value; several `--set` options give every

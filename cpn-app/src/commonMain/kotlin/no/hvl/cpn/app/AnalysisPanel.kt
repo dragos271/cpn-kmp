@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import no.hvl.cpn.api.perf.ModelValues
 import no.hvl.cpn.api.perf.MonitorFile
+import no.hvl.cpn.api.perf.MonitorSpec
 import no.hvl.cpn.api.perf.Scenario
 import no.hvl.cpn.api.perf.StudyException
 import no.hvl.cpn.api.perf.formatReport
@@ -200,8 +201,12 @@ private fun PerformanceTab(
     visible: Boolean,
 ) {
     val scope = rememberCoroutineScope()
-    val defaults = remember(net) { MonitorFile.format(MonitorFile.defaults(net)) }
+    val defaults = remember(net) { MonitorFile.defaults(net) }
+    val places = remember(net) { MonitorFile.places(net) }
+    val transitions = remember(net) { MonitorFile.transitions(net) }
     var monitors by remember(net) { mutableStateOf(defaults) }
+    // The monitors as a monitor file, while they are edited as JSON instead of in the table.
+    var json by remember(net) { mutableStateOf<String?>(null) }
     var replications by remember(net) { mutableStateOf("10") }
     var untilTime by remember(net) { mutableStateOf(if (net.isTimed) "10000" else "") }
     var steps by remember(net) { mutableStateOf(if (net.isTimed) "1000000" else "10000") }
@@ -233,7 +238,8 @@ private fun PerformanceTab(
         job =
             scope.launch {
                 try {
-                    val specs = MonitorFile.parse(monitors)
+                    // Through the monitor file format, so the table is checked exactly as a file is.
+                    val specs = MonitorFile.parse(json ?: MonitorFile.format(monitors))
                     val limits =
                         RunLimits(
                             untilTime = untilTime.toLongOrNull(),
@@ -290,22 +296,6 @@ private fun PerformanceTab(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Monitors", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = {
-                scope.launch {
-                    val file = files.open() ?: return@launch
-                    monitors = file.text
-                }
-            }) { Text("Load…") }
-            TextButton(onClick = { monitors = defaults }) { Text("Every place and transition") }
-        }
-        OutlinedTextField(
-            monitors,
-            { monitors = it },
-            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
-            modifier = Modifier.fillMaxWidth().height(220.dp),
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(enabled = job == null, onClick = ::run) { Text(if (job == null) "Run study" else "Running…") }
             if (job != null) OutlinedButton(onClick = { job?.cancel() }) { Text("Stop") }
@@ -332,6 +322,59 @@ private fun PerformanceTab(
                 ResultTable(reportRows(scenario))
                 Spacer(Modifier.height(8.dp))
             }
+        }
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Monitors", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (json == null) {
+                TextButton(onClick = {
+                    monitors =
+                        monitors + MonitorSpec("Monitor ${monitors.size + 1}", "marking-size", places = listOfNotNull(places.firstOrNull()))
+                }) { Text("Add monitor") }
+            }
+            TextButton(onClick = {
+                scope.launch {
+                    val file = files.open() ?: return@launch
+                    try {
+                        monitors = MonitorFile.parse(file.text)
+                        json = null
+                        error = null
+                    } catch (e: StudyException) {
+                        // Shown as it is, so the mistake can be fixed.
+                        json = file.text
+                        error = "${file.name}: ${e.message}"
+                    }
+                }
+            }) { Text("Load…") }
+            TextButton(onClick = {
+                monitors = defaults
+                json = null
+            }) { Text("Every place and transition") }
+            val text = json
+            TextButton(onClick = {
+                if (text == null) {
+                    json = MonitorFile.format(monitors)
+                } else {
+                    try {
+                        monitors = MonitorFile.parse(text)
+                        json = null
+                        error = null
+                    } catch (e: StudyException) {
+                        error = e.message
+                    }
+                }
+            }) { Text(if (text == null) "Edit as JSON" else "Edit as table") }
+        }
+        val text = json
+        if (text == null) {
+            MonitorTable(monitors, places, transitions, net.isTimed, { monitors = it }, Modifier.fillMaxWidth())
+        } else {
+            OutlinedTextField(
+                text,
+                { json = it },
+                textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+                modifier = Modifier.fillMaxWidth().height(260.dp),
+            )
         }
     }
 }

@@ -283,7 +283,8 @@ Every point from the supervisor meetings (2026-11-09 and 2026-11-23) is tracked 
 - **T5.5 Pathology lab use case (F15).** The supervisor's whiteboard sketch, runnable, showing F13
   and F14 ([examples/pathology-lab](examples/pathology-lab/README.md)). *Done 2026-11-25.*
 - **T5.7 Analyse mode in the app (A7, F14).** State space with the standard report, and performance
-  studies with the same code as `cpn perf`. *Done 2026-11-25.*
+  studies with the same code as `cpn perf`. *Done 2026-11-25.* Monitors edited in a table, Run study
+  above them, results scrolled into view: 2026-11-28.
 - **T5.6 Thesis template and DAT300 material.** Waiting for the student to send them.
 
 ---

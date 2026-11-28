@@ -325,7 +325,8 @@ deterministic queue gives exact values (`PerformanceTest`); replications repeat 
 seed on JVM, JS and Wasm. `"when"` limits an observation to some occurrences, and `"available"`
 counts only tokens whose time stamp has passed (idle workers). The pathology lab example (F15)
 compares two arrival rates.
-The app's Analyse mode runs the same studies (2026-11-25), with the same code as `cpn perf`.
+The app's Analyse mode runs the same studies (2026-11-25), with the same code as `cpn perf`;
+its monitors are edited in a table (or as JSON), 2026-11-28.
 Remaining: importing CPN Tools' own monitors.
 
 ## F15 Use case: pathology lab

@@ -356,7 +356,7 @@ class CpnCommandTest {
         assertEquals(0, text.statusCode, text.stderr)
         assertTrue("Utilisation" in text.stdout && "95 % CI" in text.stdout, text.stdout)
         val markdown = cpn().test("perf queue.cpnd -r 2 -t 100 --format markdown")
-        assertTrue("| Rate of Q'Depart 1 |" in markdown.stdout, "default monitors: ${markdown.stdout}")
+        assertTrue("| Rate of Depart |" in markdown.stdout, "default monitors: ${markdown.stdout}")
     }
 
     @Test

@@ -57,7 +57,9 @@ at 40 minutes the lab keeps up. "Idle workers" counts only workers whose time st
 (`"available": true` in the monitor file): a worker returned `@+60` is in the pool but busy.
 
 The same study runs in the app: open `patholab.cpnd`, switch to **Analyse**, tab **Performance**,
-load `patholab-monitors.json`, and enter `MEAN_GAP=30.0,40.0` as the scenario.
+set Until time to 20160 and Warm-up to 2880, enter `MEAN_GAP=30.0,40.0` as the scenario, click **Load…**
+under Monitors and choose `patholab-monitors.json` (its six monitors appear in the table), then
+**Run study**.
 
 ## Using it with real data
 

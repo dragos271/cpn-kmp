@@ -1,6 +1,7 @@
 package no.hvl.cpn.api.perf
 
 import no.hvl.cpn.io.ModelFiles
+import no.hvl.cpn.io.model.compile
 import no.hvl.cpn.sim.perf.RunLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,6 +55,31 @@ class PerformanceStudyTest {
     private val document = ModelFiles.open(queue, "Queue").document
 
     @Test
+    fun monitorsNamePlacesAndTransitionsShortlyWhereThatIsUnambiguous() {
+        val net = document.compile().net!!
+        assertEquals(listOf("Gen", "Waiting", "Idle", "Busy"), MonitorFile.places(net))
+        assertEquals(listOf("Arrive", "Start", "Depart"), MonitorFile.transitions(net))
+        assertEquals("Tokens on Busy", MonitorFile.defaults(net)[3].name)
+        // A second page with a place called Busy: neither can be called just "Busy" any more.
+        val twoPages =
+            queue.replace(
+                "\"pages\": [{",
+                "\"pages\": [{ \"id\": \"P2\", \"name\": \"P2\", \"places\": [" +
+                    "{ \"id\": \"B2\", \"name\": \"Busy\", \"colset\": \"UNIT\", \"init\": \"\", \"x\": 0, \"y\": 0 }]," +
+                    " \"transitions\": [], \"arcs\": [] }, {",
+            )
+        val places =
+            MonitorFile.places(
+                ModelFiles
+                    .open(twoPages, "Queue")
+                    .document
+                    .compile()
+                    .net!!,
+            )
+        assertEquals(listOf("P2'Busy 1", "Gen", "Waiting", "Idle", "Q'Busy 1"), places)
+    }
+
+    @Test
     fun scenariosSetDeclaredValuesAndReportProgress() {
         val progress = mutableListOf<Pair<Int, Int>>()
         val scenarios =
@@ -91,6 +117,12 @@ class PerformanceStudyTest {
     fun mistakesAreReportedForTheUser() {
         assertTrue("unknown type" in assertFailsWith<StudyException> { MonitorFile.parse("""{"monitors":[{"type":"x"}]}""") }.message!!)
         assertTrue("not a monitor file" in assertFailsWith<StudyException> { MonitorFile.parse("nonsense") }.message!!)
+        // An empty value, as a new row of the app's monitor table has.
+        val empty = """{"monitors":[{"name":"W","type":"observe","transition":"Depart","expression":" "}]}"""
+        assertEquals(
+            "monitor 'W': \"expression\" is required: the CPN ML value to observe, e.g. intTime ()",
+            assertFailsWith<StudyException> { MonitorFile.parse(empty) }.message,
+        )
         val missing =
             assertFailsWith<StudyException> {
                 document.study(null, RunLimits(untilTime = 10), 1, sweeps = listOf(ModelValues.parseSweep("WORKERS=2")))

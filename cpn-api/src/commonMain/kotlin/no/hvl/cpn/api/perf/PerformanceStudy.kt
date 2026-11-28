@@ -78,12 +78,11 @@ public object MonitorFile {
                         "marking-size" -> if (places.isEmpty()) "\"places\" is required" else null
                         "occurrences" -> if (spec.transition == null) "\"transition\" is required" else null
                         "observe" ->
-                            if (spec.transition == null ||
-                                spec.expression == null
-                            ) {
-                                "\"transition\" and \"expression\" are required"
-                            } else {
-                                null
+                            when {
+                                spec.transition == null -> "\"transition\" is required"
+                                spec.expression.isNullOrBlank() ->
+                                    "\"expression\" is required: the CPN ML value to observe, e.g. intTime ()"
+                                else -> null
                             }
                         else -> "unknown type '$type' (marking-size, occurrences, observe)"
                     }
@@ -118,14 +117,27 @@ public object MonitorFile {
         )
 
     /** Without a monitor file: the size of every place and the rate of every transition. */
-    public fun defaults(net: Net): List<MonitorSpec> {
-        val flat =
-            net
-                .flatten()
-                .net.pages
-                .single()
-        return flat.places.map { MonitorSpec("Tokens on ${it.name}", "marking-size", places = listOf(it.name)) } +
-            flat.transitions.map { MonitorSpec("Rate of ${it.name}", "occurrences", transition = it.name) }
+    public fun defaults(net: Net): List<MonitorSpec> =
+        places(net).map { MonitorSpec("Tokens on $it", "marking-size", places = listOf(it)) } +
+            transitions(net).map { MonitorSpec("Rate of $it", "occurrences", transition = it) }
+
+    /** The places a monitor can name: `Name` where no other place has it, else `Page'Name 1`. */
+    public fun places(net: Net): List<String> = shortNames(flat(net).places.map { it.name })
+
+    /** The transitions a monitor can name, as [places] does. */
+    public fun transitions(net: Net): List<String> = shortNames(flat(net).transitions.map { it.name })
+
+    private fun flat(net: Net) =
+        net
+            .flatten()
+            .net.pages
+            .single()
+
+    // Flat names are `Page'Name 1`; a monitor may use the bare `Name` when it is unique (Performance.find).
+    private fun shortNames(names: List<String>): List<String> {
+        val bare = names.associateWith { it.substringAfter('\'').substringBeforeLast(' ') }
+        val counts = bare.values.groupingBy { it }.eachCount()
+        return names.map { name -> bare.getValue(name).takeIf { counts[it] == 1 && it.isNotEmpty() } ?: name }
     }
 
     private val prettyJson = Json { prettyPrint = true }
