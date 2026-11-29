@@ -225,6 +225,8 @@ class PythonFunctionsTest {
     @Test
     fun numpyValuesAreConvertedAndItsRandomNumbersFollowTheSeed() {
         if (!hasNumpy) {
+            // CI installs NumPy, so there a missing NumPy is a failure rather than a silent skip.
+            assertTrue(System.getenv("CI") == null, "NumPy is not installed for ${pythonCommand()}")
             println("NumPy is not installed for ${pythonCommand()}: skipped")
             return
         }
