@@ -8,7 +8,7 @@ the start of each task and update it at the end.
 
 | # | Point | Status | Where |
 |---|---|---|---|
-| 1.1 | Look at the earlier F# work (Garvik) and the editor (Gjesdal); make them run | ✅ Garvik's tool built and run on .NET 8 (2026-11-23). ❌ Gjesdal's editor: repository private | [performance.md](performance.md), [comparison.md](comparison.md) |
+| 1.1 | Look at the earlier F# work (Garvik) and the editor (Gjesdal); make them run | ✅ Garvik's tool built and run on .NET 8 (2026-11-23). ⏸ Gjesdal's editor: repository private; low priority, the supervisor's interest is Garvik's tool (student, 2026-11-29) | [performance.md](performance.md), [comparison.md](comparison.md) |
 | 1.2 | Compare a feature matrix: what is supported, what is not | ✅ | [comparison.md](comparison.md) |
 | 1.3 | **Stable under multiple import/export cycles (important)** | ✅ 49 corpus models and 500 random nets, 5-cycle fixed point, in CI | F6 in [feature-spec.md](feature-spec.md) |
 | 1.4 | Import existing `.cpn` files from the web | ✅ 49/49 import, 35/49 run | [corpus-results.md](corpus-results.md) |

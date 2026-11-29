@@ -380,6 +380,7 @@ about 4 seconds. (A first, larger lab model with nine stations was replaced by t
   running them.
 - **F9:** is the Python-like syntax for inscriptions dropped, now that Python comes in as external
   functions (F13, built with an annotation in an SML comment)?
-- **Earlier tools:** we need access to Gjesdal's editor (`smartoceanplatform/cpn-editor`, private)
-  to run it and complete [comparison.md](comparison.md). Garvik's F# simulator was received and
-  run on 2026-11-23 ([performance.md](performance.md)).
+- **Earlier tools:** Garvik's F# simulator, the one the supervisor is interested in, was received
+  and run on 2026-11-23 ([performance.md](performance.md)). Gjesdal's editor
+  (`smartoceanplatform/cpn-editor`, private) is low priority; its column in
+  [comparison.md](comparison.md) comes from the thesis alone.
