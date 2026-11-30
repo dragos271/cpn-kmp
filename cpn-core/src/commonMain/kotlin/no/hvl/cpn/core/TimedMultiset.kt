@@ -29,6 +29,27 @@ public class TimedMultiset<T> private constructor(
     /** The tokens available at [now]. */
     public fun available(now: Long): Multiset<T> = Multiset.fromCounts(stamps.mapValues { (_, times) -> times.count { it <= now } })
 
+    /** The number of distinct colours, available or not, without building [untimed]. */
+    public val distinctCount: Int get() = stamps.size
+
+    /**
+     * Calls [action] with each colour that has tokens available at [now] and how many, stopping as
+     * soon as it returns true; returns whether it did. Like iterating [available] without building it,
+     * which matters on a place of thousands of tokens that is searched on every step.
+     */
+    public fun anyAvailable(
+        now: Long,
+        action: (T, Int) -> Boolean,
+    ): Boolean {
+        for ((colour, times) in stamps) {
+            // Sorted ascending: the available ones come first.
+            var count = 0
+            while (count < times.size && times[count] <= now) count++
+            if (count > 0 && action(colour, count)) return true
+        }
+        return false
+    }
+
     /**
      * The earliest time at which [demand] is available, or null if there are not enough tokens at all.
      * For each colour needing `n` tokens that is the `n`-th smallest timestamp.

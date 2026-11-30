@@ -9,6 +9,8 @@ import no.hvl.cpn.core.PatternInscription
 import no.hvl.cpn.core.TimedMultiset
 import no.hvl.cpn.core.Variable
 import no.hvl.cpn.core.matching
+import no.hvl.cpn.core.matchingMember
+import no.hvl.cpn.lang.ast.AndAlsoExpr
 import no.hvl.cpn.lang.ast.AppExpr
 import no.hvl.cpn.lang.ast.ConstExpr
 import no.hvl.cpn.lang.ast.Constant
@@ -18,6 +20,7 @@ import no.hvl.cpn.lang.ast.InfixExpr
 import no.hvl.cpn.lang.ast.ListExpr
 import no.hvl.cpn.lang.ast.RecordExpr
 import no.hvl.cpn.lang.ast.SourceText
+import no.hvl.cpn.lang.ast.Span
 import no.hvl.cpn.lang.ast.TupleExpr
 import no.hvl.cpn.lang.ast.TypedExpr
 import no.hvl.cpn.lang.colour.AliasColourSet
@@ -91,31 +94,59 @@ public class CpnMlInscriptions(
         return if (parts.size > 1 && parts.all { pattern(it) != null }) parts else listOf(expr)
     }
 
-    /** A guard: a boolean, or a list of booleans that must all hold. */
+    /**
+     * A guard: a boolean, or a list of booleans that must all hold. Its [Guard.conjuncts] are the
+     * list's elements and the operands of `andalso`, left to right, so the binding search can check
+     * `[length bl < 150, ...]` as soon as `bl` is bound.
+     */
     public fun guard(
         expr: Expr,
         source: SourceText? = null,
-    ): Guard =
-        object : Guard {
-            override val variables: Set<Variable<*>> =
-                interpreter
-                    .variablesOf(
-                        expr,
-                    ).map { this@CpnMlInscriptions.variables.getValue(it) }
-                    .toSet()
+    ): Guard {
+        fun split(e: Expr): List<Expr> =
+            when (e) {
+                is ListExpr -> e.elements.flatMap(::split)
+                is AndAlsoExpr -> split(e.left) + split(e.right)
+                else -> listOf(e)
+            }
+        val whole = MlGuard(expr, source, null)
+        val parts = split(expr)
+        // A single condition is its own conjunct; parts show their own text in messages.
+        whole.parts = if (parts.size == 1 && parts[0] === expr) listOf(whole) else parts.map { MlGuard(it, source, it.span) }
+        return whole
+    }
 
-            private val cache = if (interpreter.isPure(expr)) ResultCache<Boolean>(variables) else null
+    private inner class MlGuard(
+        val expr: Expr,
+        val source: SourceText?,
+        val span: Span?,
+    ) : Guard {
+        lateinit var parts: List<Guard>
 
-            override fun evaluate(binding: Binding): Boolean = cache?.get(binding) { compute(binding) } ?: compute(binding)
+        override val variables: Set<Variable<*>> =
+            interpreter.variablesOf(expr).map { this@CpnMlInscriptions.variables.getValue(it) }.toSet()
 
-            private fun compute(binding: Binding): Boolean =
-                when (val value = interpreter.evaluate(expr, values(variables, binding), source)) {
-                    is Boolean -> value
-                    else -> (value as List<*>).all { it as Boolean }
-                }
+        override val isPure: Boolean = interpreter.isPure(expr)
 
-            override fun toString(): String = source?.text ?: expr.toString()
-        }
+        override val conjuncts: List<Guard> get() = if (this::parts.isInitialized) parts else listOf(this)
+
+        private val cache = if (isPure) ResultCache<Boolean>(variables) else null
+
+        override fun evaluate(binding: Binding): Boolean = cache?.get(binding) { compute(binding) } ?: compute(binding)
+
+        private fun compute(binding: Binding): Boolean =
+            when (val value = interpreter.evaluate(expr, values(variables, binding), source)) {
+                is Boolean -> value
+                else -> (value as List<*>).all { it as Boolean }
+            }
+
+        override fun toString(): String =
+            when {
+                source == null -> expr.toString()
+                span == null || span.isNone || span.end > source.text.length -> source.text
+                else -> source.text.substring(span.start, span.end)
+            }
+    }
 
     /** A closed multiset, e.g. an initial marking, conformed to [colourSet]. */
     public fun multiset(
@@ -202,10 +233,35 @@ public class CpnMlInscriptions(
         source: SourceText?,
     ) : CpnMlArc(expr, variables, colourSet, source),
         PatternInscription<Any?> {
+        // A token on the place is in the place's colour set (checked when it is put there). So a bare
+        // variable of that colour set, or a tuple of distinct variables of its components, binds the
+        // token without checking it again: for a list, that would mean checking every element.
+        private val direct: List<Variable<Any?>>? = directVariables(shape, untimed(colourSet))
+
         override fun match(
             token: Any?,
             binding: Binding,
-        ): Binding? = matchShape(shape, token, binding)
+        ): Binding? {
+            val direct = direct ?: return matchShape(shape, token, binding)
+            if (direct.size == 1) return binding.matchingMember(direct[0], token)
+            val elements = (token as MlTuple).elements
+            var result = binding
+            for (i in direct.indices) result = result.matchingMember(direct[i], elements[i]) ?: return null
+            return result
+        }
+    }
+
+    /** See [CpnMlPattern]: the variables [shape] binds directly from a token of [place], or null. */
+    private fun directVariables(
+        shape: Expr,
+        place: CpnColourSet,
+    ): List<Variable<Any?>>? {
+        fun variable(e: Expr): Variable<Any?>? = (e as? IdentExpr)?.takeIf { it.name.qualifiers.isEmpty() }?.let { variables[it.name.name] }
+        variable(shape)?.let { return if (untimed(it.colourSet as CpnColourSet) === place) listOf(it) else null }
+        if (shape !is TupleExpr || place !is ProductColourSet || shape.elements.size != place.components.size) return null
+        val parts = shape.elements.map { variable(it) ?: return null }
+        if (parts.toSet().size != parts.size) return null
+        return parts.takeIf { it.indices.all { i -> it[i].colourSet === place.components[i] } }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -233,7 +289,6 @@ public class CpnMlInscriptions(
         shape: Expr,
         place: CpnColourSet,
     ): Boolean {
-        fun untimed(c: CpnColourSet) = if (c is TimedColourSet) c.untimed else c
         val variable = (shape as? IdentExpr)?.let { variables[it.name.name] } ?: return false
         return untimed(variable.colourSet as CpnColourSet) is ListColourSet && untimed(place) !is ListColourSet
     }
@@ -264,7 +319,15 @@ public class CpnMlInscriptions(
             is IdentExpr -> {
                 val variable = variables[shape.name.name]
                 if (variable != null) {
-                    binding.matching(variable, conform(token, variable.colourSet as CpnColourSet))
+                    val colourSet = variable.colourSet as CpnColourSet
+                    // One membership check: a list token means checking each element.
+                    if (token in
+                        colourSet
+                    ) {
+                        binding.matchingMember(variable, token)
+                    } else {
+                        binding.matching(variable, conform(token, colourSet))
+                    }
                 } else if (valuesEqual(interpreter.evaluate(shape), token)) {
                     binding
                 } else {
@@ -367,6 +430,8 @@ public fun conform(
     multiset: Multiset<Any?>,
     colourSet: CpnColourSet,
 ): Multiset<Any?> = if (multiset.distinct.all { it in colourSet }) multiset else multiset.map { conform(it, colourSet) }
+
+private fun untimed(colourSet: CpnColourSet): CpnColourSet = if (colourSet is TimedColourSet) colourSet.untimed else colourSet
 
 /** [value] in the representation [colourSet] uses (see the [Multiset] overload); unchanged if it already fits or cannot. */
 public fun conform(

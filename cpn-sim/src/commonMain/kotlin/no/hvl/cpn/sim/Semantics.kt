@@ -86,15 +86,27 @@ public class Semantics(
     public fun enablingTime(
         step: List<BindingElement>,
         marking: Marking,
+    ): Long? = enablingTime(step, marking, guardsChecked = false)
+
+    /** [enablingTime], skipping the guards if the caller has already found that they hold. */
+    internal fun enablingTime(
+        step: List<BindingElement>,
+        marking: Marking,
+        guardsChecked: Boolean,
     ): Long? {
         require(step.isNotEmpty()) { "A step must contain at least one binding element" }
         step.forEach(::checkBinding)
         tellTime(marking)
-        if (!step.all { it.transition.guard.evaluate(it.binding) }) return null
+        if (!guardsChecked && !step.all { it.transition.guard.evaluate(it.binding) }) return null
         var time = marking.time
         for ((place, tokens) in consumed(step)) {
-            if (!(tokens subsetOf marking[place])) return null
-            if (place.timed) time = maxOf(time, marking.timed(place).earliest(tokens) ?: return null)
+            // On a timed place, `earliest` is null if there are not enough tokens at all, which saves
+            // building the untimed tokens of a place that may hold thousands.
+            if (place.timed) {
+                time = maxOf(time, marking.timed(place).earliest(tokens) ?: return null)
+            } else if (!(tokens subsetOf marking[place])) {
+                return null
+            }
         }
         return time
     }
@@ -197,7 +209,9 @@ public class Semantics(
         val transition = element.transition
         require(transition in arcsByTransition) { "Transition '${transition.name}' is not part of net '${net.name}'" }
         val expected = variablesOf(transition)
-        val actual = element.binding.variables
+        val binding = element.binding
+        if (binding.size == expected.size && expected.all(binding::isBound)) return
+        val actual = binding.variables
         require(actual == expected) {
             "Binding $actual of '${transition.name}' must bind exactly ${expected.map { it.name }}: " +
                 "missing ${(expected - actual).map { it.name }}, extra ${(actual - expected).map { it.name }}"

@@ -8,40 +8,79 @@ public class Variable<T>(
     override fun toString(): String = name
 }
 
-/** An assignment of colours to variables, i.e. the binding of a transition occurrence. */
+/**
+ * An assignment of colours to variables, i.e. the binding of a transition occurrence.
+ *
+ * A transition has a handful of variables, and the binding search extends a binding once per token it
+ * tries, so a binding is two small arrays searched linearly rather than a hash map copied each time.
+ */
 public class Binding private constructor(
-    private val values: Map<Variable<*>, Any?>,
+    private val keys: Array<Variable<*>>,
+    private val values: Array<Any?>,
 ) {
-    public val variables: Set<Variable<*>> get() = values.keys
+    public val variables: Set<Variable<*>> get() = keys.toSet()
+
+    /** The number of bound variables. */
+    public val size: Int get() = keys.size
+
+    private fun indexOf(variable: Variable<*>): Int {
+        for (i in keys.indices) if (keys[i] === variable) return i
+        return -1
+    }
 
     @Suppress("UNCHECKED_CAST")
     public operator fun <T> get(variable: Variable<T>): T {
-        require(variable in values) { "Variable ${variable.name} is not bound in $this" }
-        return values[variable] as T
+        val index = indexOf(variable)
+        require(index >= 0) { "Variable ${variable.name} is not bound in $this" }
+        return values[index] as T
     }
 
-    public fun isBound(variable: Variable<*>): Boolean = variable in values
+    public fun isBound(variable: Variable<*>): Boolean = indexOf(variable) >= 0
 
     public fun <T> with(
         variable: Variable<T>,
         value: T,
     ): Binding {
         require(value in variable.colourSet) { "$value is not a colour of ${variable.colourSet} (variable ${variable.name})" }
-        return Binding(values + (variable to value))
+        return put(variable, value)
     }
 
-    override fun equals(other: Any?): Boolean = other is Binding && values == other.values
+    /** [with] for a value already known to be in the variable's colour set. */
+    internal fun <T> put(
+        variable: Variable<T>,
+        value: T,
+    ): Binding {
+        val index = indexOf(variable)
+        if (index >= 0) return Binding(keys, values.copyOf().also { it[index] = value })
+        return Binding(keys + variable, values + value)
+    }
 
-    override fun hashCode(): Int = values.hashCode()
+    /** Equal if they bind the same variables to equal values, in any order. */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Binding || other.keys.size != keys.size) return false
+        for (i in keys.indices) {
+            val j = other.indexOf(keys[i])
+            if (j < 0 || other.values[j] != values[i]) return false
+        }
+        return true
+    }
+
+    /** As for a map: the sum over the variables of the key's hash xor the value's, so order does not matter. */
+    override fun hashCode(): Int {
+        var hash = 0
+        for (i in keys.indices) hash += keys[i].hashCode() xor values[i].hashCode()
+        return hash
+    }
 
     /** CPN Tools style, e.g. `<n=1,p="x">`, sorted by variable name. */
     override fun toString(): String =
-        values.entries
-            .sortedBy { it.key.name }
-            .joinToString(",", "<", ">") { (v, value) -> "${v.name}=${formatColour(v, value)}" }
+        keys.indices
+            .sortedBy { keys[it].name }
+            .joinToString(",", "<", ">") { "${keys[it].name}=${formatColour(keys[it], values[it])}" }
 
     public companion object {
-        public val EMPTY: Binding = Binding(emptyMap())
+        public val EMPTY: Binding = Binding(emptyArray(), emptyArray())
 
         public fun of(vararg pairs: Pair<Variable<*>, Any?>): Binding =
             pairs.fold(EMPTY) { binding, (variable, value) ->
@@ -166,7 +205,20 @@ public fun <T> Binding.matching(
     when {
         isBound(variable) -> if (this[variable] == value) this else null
         value !in variable.colourSet -> null
-        else -> with(variable, value)
+        else -> put(variable, value)
+    }
+
+/**
+ * [matching] for a [value] the caller has already found in the variable's colour set, which saves
+ * checking it again: for a list colour set that means checking every element.
+ */
+public fun <T> Binding.matchingMember(
+    variable: Variable<T>,
+    value: T,
+): Binding? =
+    when {
+        isBound(variable) -> if (this[variable] == value) this else null
+        else -> put(variable, value)
     }
 
 /** A transition's delay (CPN Tools' time region, `@+expr`): how far in the future its output tokens are. */
@@ -195,6 +247,20 @@ public interface Guard {
 
     public fun evaluate(binding: Binding): Boolean
 
+    /**
+     * The conditions that must all hold, in the order they are evaluated: the elements of a CPN ML
+     * guard list `[a, b]` and the operands of `andalso`. Each is a guard over its own variables, so
+     * the binding search can check it as soon as those are bound, before binding the rest.
+     */
+    public val conjuncts: List<Guard> get() = listOf(this)
+
+    /**
+     * True if evaluating the guard has no effect and depends on the binding alone: no random draws,
+     * no model time. Only then may the binding search evaluate it early or more than once per
+     * binding. False unless an implementation knows better.
+     */
+    public val isPure: Boolean get() = false
+
     public companion object {
         /** The empty guard, always satisfied. */
         public val TRUE: Guard =
@@ -202,6 +268,10 @@ public interface Guard {
                 override val variables: Set<Variable<*>> = emptySet()
 
                 override fun evaluate(binding: Binding): Boolean = true
+
+                override val conjuncts: List<Guard> = emptyList()
+
+                override val isPure: Boolean = true
 
                 override fun toString(): String = "true"
             }

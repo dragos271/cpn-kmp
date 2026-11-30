@@ -7,6 +7,7 @@ import no.hvl.cpn.core.Multiset
 import no.hvl.cpn.core.Net
 import no.hvl.cpn.core.flatten
 import no.hvl.cpn.core.net
+import no.hvl.cpn.core.toMultiset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -102,6 +103,132 @@ class BindingSearchTest {
             }
         val search = BindingSearch(Semantics(net))
         assertEquals(setOf("(T, <x=2>)"), names(search.enabledBindingElements(search.semantics.initialMarking)))
+    }
+
+    /** A guard of [parts], each over its own variables, reporting whether it is pure. */
+    private fun guardOf(
+        pure: Boolean,
+        vararg parts: Guard,
+    ): Guard =
+        object : Guard {
+            override val variables: Set<no.hvl.cpn.core.Variable<*>> = parts.flatMap { it.variables }.toSet()
+
+            override fun evaluate(binding: Binding): Boolean = parts.all { it.evaluate(binding) }
+
+            override val conjuncts: List<Guard> = parts.toList()
+
+            override val isPure: Boolean = pure
+        }
+
+    private fun pureGuard(
+        variable: no.hvl.cpn.core.Variable<*>,
+        pure: Boolean = true,
+        condition: (Binding) -> Boolean,
+    ): Guard =
+        object : Guard {
+            override val variables: Set<no.hvl.cpn.core.Variable<*>> = setOf(variable)
+
+            override fun evaluate(binding: Binding): Boolean = condition(binding)
+
+            override val isPure: Boolean = pure
+        }
+
+    @Test
+    fun aPureGuardIsCheckedAsSoonAsItsVariablesAreBound() {
+        // As in a processor that loads blocks into a full batch: the guard is about the batch only, so it
+        // is checked once for the batch, not once per waiting block. A guard that is not pure is not.
+        fun evaluations(pure: Boolean): Pair<Int, Set<String>> {
+            var count = 0
+            val net =
+                net("Batch") {
+                    val batch = variable("batch", ColourSets.INT)
+                    val block = variable("block", ColourSets.INT)
+                    page("Main") {
+                        val batches = place("Batches", ColourSets.INT, Multiset.of(150))
+                        val blocks = place("Blocks", ColourSets.INT, (1..1000).toMultiset())
+                        val full =
+                            pureGuard(batch, pure) {
+                                count++
+                                it[batch] < 150
+                            }
+                        transition("Load", guardOf(pure, full)) {
+                            input(blocks, block)
+                            input(batches, batch)
+                        }
+                    }
+                }
+            val search = BindingSearch(Semantics(net))
+            val enabled = names(search.enabledBindingElements(search.semantics.initialMarking))
+            return count to enabled
+        }
+        assertEquals(1 to emptySet(), evaluations(pure = true))
+        assertEquals(1000 to emptySet(), evaluations(pure = false))
+    }
+
+    @Test
+    fun guardPartsAreCheckedInTheirOrder() {
+        // `[x > 0, y = 7]`: y is bound first (its place has fewer tokens), but `y = 7` is checked only
+        // after `x > 0` holds, as when the whole guard is evaluated, so a part that needs the ones before
+        // it to hold (`hd l` after `l <> []`) never sees a value they reject.
+        val seen = mutableListOf<Int>()
+        lateinit var x: no.hvl.cpn.core.Variable<Int>
+        val net =
+            net("Order") {
+                x = variable("x", ColourSets.INT)
+                val y = variable("y", ColourSets.INT)
+                page("Main") {
+                    val xs = place("Xs", ColourSets.INT, Multiset.of(0, 1, 2))
+                    val ys = place("Ys", ColourSets.INT, Multiset.of(7))
+                    val positive = pureGuard(x) { it[x] > 0 }
+                    val seven =
+                        object : Guard {
+                            override val variables: Set<no.hvl.cpn.core.Variable<*>> = setOf(y)
+
+                            override fun evaluate(binding: Binding): Boolean {
+                                if (binding.isBound(x)) seen += binding[x] else seen += -1
+                                return binding[y] == 7
+                            }
+
+                            override val isPure: Boolean = true
+                        }
+                    transition("T", guardOf(true, positive, seven)) {
+                        input(xs, x)
+                        input(ys, y)
+                    }
+                }
+            }
+        val search = BindingSearch(Semantics(net))
+        assertEquals(setOf("(T, <x=1,y=7>)", "(T, <x=2,y=7>)"), names(search.enabledBindingElements(search.semantics.initialMarking)))
+        assertTrue(seen.isNotEmpty() && seen.all { it > 0 }, "y = 7 was checked with x = $seen")
+    }
+
+    @Test
+    fun aGuardPartThatFailsEarlyIsLeftToTheFullCheck() {
+        // The guard fails to evaluate for x = 0. If no binding with x = 0 is complete, nothing is
+        // reported, as when only whole bindings are checked; if one is, the error is reported.
+        fun enabled(second: Int): Set<String> {
+            val net =
+                net("Fails") {
+                    val x = variable("x", ColourSets.INT)
+                    page("Main") {
+                        val p = place("P", ColourSets.INT, Multiset.of(0))
+                        val q = place("Q", ColourSets.INT, Multiset.of(second))
+                        val guard =
+                            pureGuard(x) {
+                                require(it[x] != 0) { "x must not be 0" }
+                                true
+                            }
+                        transition("T", guardOf(true, guard)) {
+                            input(p, x)
+                            input(q, x)
+                        }
+                    }
+                }
+            val search = BindingSearch(Semantics(net))
+            return names(search.enabledBindingElements(search.semantics.initialMarking))
+        }
+        assertEquals(emptySet(), enabled(second = 5))
+        assertFailsWith<IllegalArgumentException> { enabled(second = 0) }
     }
 
     @Test

@@ -1,0 +1,178 @@
+{
+ "format": "cpn-document",
+ "version": 1,
+ "name": "BatchQueue",
+ "declarations": "(* A batch processor that cannot keep up, so the queue in front of it grows without limit. Jobs\n   arrive every 2 time units. Load adds the waiting jobs to a batch of at most B; Process starts a\n   full batch and is busy for 600 time units, so it handles 150 jobs per 600 while 300 arrive.\n   While the processor is busy, the batch is full and Load is disabled by its guard, however many\n   jobs wait: a simulator that checks the guard only after choosing a job does work in proportion to\n   the queue on every step. Written for the performance evaluation; the shape (a list batch built\n   with bl ++ [j] under a length guard) is common in lab and production models. *)\ncolset UNIT = unit timed;\ncolset JOB = int timed;  (* a job: its number *)\ncolset BATCH = list JOB;\ncolset COUNT = int;\nvar j : JOB;\nvar bl : BATCH;\nvar n : COUNT;\nval B = 150;  (* batch size *)\n",
+ "pages": [
+  {
+   "id": "Main",
+   "name": "Main",
+   "places": [
+    {
+     "id": "Next",
+     "name": "Next",
+     "colset": "UNIT",
+     "init": "1`()",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "id": "Number",
+     "name": "Number",
+     "colset": "COUNT",
+     "init": "1`1",
+     "x": 0,
+     "y": 120
+    },
+    {
+     "id": "Waiting",
+     "name": "Waiting",
+     "colset": "JOB",
+     "init": "",
+     "x": 240,
+     "y": 0
+    },
+    {
+     "id": "Batch",
+     "name": "Batch",
+     "colset": "BATCH",
+     "init": "1`[]",
+     "x": 480,
+     "y": 120
+    },
+    {
+     "id": "Processor",
+     "name": "Processor",
+     "colset": "UNIT",
+     "init": "1`()",
+     "x": 720,
+     "y": 120
+    },
+    {
+     "id": "Done",
+     "name": "Done",
+     "colset": "JOB",
+     "init": "",
+     "x": 960,
+     "y": 0
+    }
+   ],
+   "transitions": [
+    {
+     "id": "Arrive",
+     "name": "Arrive",
+     "guard": "",
+     "x": 120,
+     "y": 0
+    },
+    {
+     "id": "Load",
+     "name": "Load",
+     "guard": "[length bl < B]",
+     "x": 360,
+     "y": 0
+    },
+    {
+     "id": "Process",
+     "name": "Process",
+     "guard": "[length bl = B]",
+     "x": 600,
+     "y": 0
+    }
+   ],
+   "arcs": [
+    {
+     "id": "a1",
+     "place": "Next",
+     "transition": "Arrive",
+     "direction": "in",
+     "inscription": "()"
+    },
+    {
+     "id": "a2",
+     "place": "Next",
+     "transition": "Arrive",
+     "direction": "out",
+     "inscription": "()@+2"
+    },
+    {
+     "id": "a3",
+     "place": "Number",
+     "transition": "Arrive",
+     "direction": "in",
+     "inscription": "n"
+    },
+    {
+     "id": "a4",
+     "place": "Number",
+     "transition": "Arrive",
+     "direction": "out",
+     "inscription": "n + 1"
+    },
+    {
+     "id": "a5",
+     "place": "Waiting",
+     "transition": "Arrive",
+     "direction": "out",
+     "inscription": "n"
+    },
+    {
+     "id": "a6",
+     "place": "Waiting",
+     "transition": "Load",
+     "direction": "in",
+     "inscription": "j"
+    },
+    {
+     "id": "a7",
+     "place": "Batch",
+     "transition": "Load",
+     "direction": "in",
+     "inscription": "bl"
+    },
+    {
+     "id": "a8",
+     "place": "Batch",
+     "transition": "Load",
+     "direction": "out",
+     "inscription": "bl ++ [j]"
+    },
+    {
+     "id": "a9",
+     "place": "Batch",
+     "transition": "Process",
+     "direction": "in",
+     "inscription": "bl"
+    },
+    {
+     "id": "a10",
+     "place": "Batch",
+     "transition": "Process",
+     "direction": "out",
+     "inscription": "[]"
+    },
+    {
+     "id": "a11",
+     "place": "Processor",
+     "transition": "Process",
+     "direction": "in",
+     "inscription": "()"
+    },
+    {
+     "id": "a12",
+     "place": "Processor",
+     "transition": "Process",
+     "direction": "out",
+     "inscription": "()@+600"
+    },
+    {
+     "id": "a13",
+     "place": "Done",
+     "transition": "Process",
+     "direction": "out",
+     "inscription": "bl"
+    }
+   ]
+  }
+ ]
+}

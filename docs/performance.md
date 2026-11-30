@@ -18,6 +18,11 @@ tool and ours **on the same machine**, on the same models.
 | Correctness | Both tools give the same node and arc counts as CPN Tools on every model they finish. |
 | Features | His tool needs the model rewritten in F# and recompiled for every change of size; ours runs the CPN Tools files as they are ([comparison.md](comparison.md)). |
 
+The tables below are from 2026-11-25. The changes of 2026-11-30 made ours faster again: 0.5M steps
+of the two-phase commit with 2 workers went from 1.1 s to 0.66 s
+([How we got here](#how-we-got-here)). The full benchmark has not been rerun since, so the ratios
+below understate the gap.
+
 So the claim for the thesis is: **an interpreter for the original CPN ML that simulates 1.6–4×
 faster than Garvik's compiled F#, and explores state spaces up to hundreds of times faster.**
 
@@ -120,6 +125,7 @@ store every marking and arc; neither time includes a report.
 | 2026-11-23 | Identifier text computed once, not on every lookup | 6.9 s | 2.4 s |
 | 2026-11-25 | Pure arc expressions and guards cached on the values of their variables | 1.7 s | 1.0 s |
 | 2026-11-25 | Bindings listed only for the chosen transition; hashes of markings and values computed once, on first use | 1.4 s | 1.1 s |
+| 2026-11-30 | Guards checked as soon as their variables are bound; bindings as small arrays; no copies of a place's tokens ([below](#a-model-whose-queue-grows)) | 1.3 s | 0.66 s |
 | | *Garvik's tool, same machine* | *5.6 s* | *2.0 s* |
 
 1. **Identifier text.** A profile (Java Flight Recorder) showed 40 % of the time spent looking up
@@ -143,6 +149,65 @@ store every marking and arc; neither time includes a report.
 
 What is left is the engine's own bookkeeping, spread thinly. The next step, if needed, is to
 recheck only the transitions next to the one that fired, as CPN Tools does.
+
+4. **Growing queues** (2026-11-30, next section). The supervisor's pathology model showed a step
+   getting slower as its queues grew. Profiling it gave five changes, again with identical results;
+   they also make the models above faster (the row for 2026-11-30).
+
+## A model whose queue grows
+
+Garvik's models keep the number of tokens roughly constant. Lab and production models often do
+not: when a stage cannot keep up, the queue in front of it grows for as long as the simulation runs.
+The supervisor's `Pathology.cpn` ([supervisor-pathology-model.md](supervisor-pathology-model.md)) is
+such a model, and on it a step got slower as the queue grew: 10,000 steps took 30 s.
+[examples/perf/batch-queue.cpnd](../examples/perf/batch-queue.cpnd) is a small model of our own with
+the same shape, for the benchmarks: jobs arrive every 2 time units, `Load` adds them to a batch
+`bl ++ [j]` while `[length bl < B]`, and `Process` starts a full batch of 150 and is busy for 600
+time units. So 300 jobs arrive for every 150 processed, and the queue grows by about one job every
+three steps.
+
+Seconds for N steps after 1,000 warm-up steps (`cpn bench examples/perf/batch-queue.cpnd -n
+5000,10000,20000,40000 --warmup 1000`), same machine, 2026-11-30. After: median of 3 runs. Before
+(commit 3358717): one run, as it is slow; not run for 40,000 steps.
+
+| N | Before | After | Faster | Jobs waiting after N steps (seed 1) |
+|---|---|---|---|---|
+| 5 000 | 2.65 | 0.13 | 20× | 1 389 |
+| 10 000 | 10.7 | 0.35 | 31× | 3 078 |
+| 20 000 | 45.7 | 1.31 | 35× | 6 456 |
+| 40 000 | | 5.27 | | 13 189 |
+
+Before, the time grew with the square of the number of steps: each step did work in proportion to
+the queue several times over. The changes, found with Java Flight Recorder:
+
+1. **Guards are checked as soon as their variables are bound.** A guard is split into its parts,
+   the elements of a guard list `[a, b]` and the operands of `andalso`. Each pure part is checked as
+   soon as the search has bound its variables. `Load` takes the batch first (that place has fewer
+   tokens), so a full batch is rejected once, not once per waiting job. Parts are checked in their
+   own order, and only after the ones before them hold, so `[l <> [], hd l = x]` never evaluates
+   `hd []`. A part that fails to evaluate on a partial binding is left to the check of the complete
+   binding, so the same errors are reported as before. Tests in `BindingSearchTest` and
+   `DocumentCompilerTest` cover each of these.
+2. **No copy of the available tokens.** The search walked a new multiset of a timed place's
+   available tokens, built on every visit, and sorted the places by a count that built the untimed
+   tokens too. It now walks the tokens where they are.
+3. **Fewer membership checks.** A token taken from a place is in the place's colour set, so a
+   variable (or a tuple of variables) of that colour set binds it without checking again. For a
+   list colour set, a check means checking every element.
+4. **Bindings as small arrays.** A binding was a hash map copied each time the search bound a
+   variable; it is now two arrays of a few elements.
+5. **No second check of a matched binding.** When every input arc is a pattern on its own place, a
+   binding the search found from the available tokens, with its guard checked, is enabled. It is
+   not checked against the marking again, and the bindings are not put through a hash set to remove
+   duplicates (a pattern evaluates to the token it matched, so there are none).
+
+The same seed gives exactly the same run as before on the supervisor's model and on all test
+models. Time still grows faster than the number of steps, for two reasons. Choosing a step lists
+every binding of the chosen transition (one per waiting job for `Load`), so that one can be picked
+uniformly. And adding or removing a token copies the place's map. Removing either needs a different
+way of choosing a binding or a persistent map. A guard that joins two places, such as `#1 sd = #1 c`
+in the supervisor's model, still pairs every token of one with every token of the other; an index
+on the joined value would avoid that.
 
 ## Threats to validity
 

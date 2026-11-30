@@ -59,12 +59,25 @@ cut per day. So blocks keep piling up, which is the kind of finding a planning r
 
 ## Performance on this model
 
-A step slows down as the queues grow: 1,000 steps take 1 s, 3,000 take 9.5 s (the file as it is), and
-10,000 take 27.5 s (patched), on the JVM. The cause is likely the binding search on places with
-thousands of timed tokens. For example, `loadProcessor` tries every waiting block before its guard
-`length bl < 150` rejects the full batch, and that guard depends only on `bl`. Checking a guard as
-soon as its variables are bound would avoid that. This is a follow-up for RQ3, and a model of this
-kind should go into the benchmarks. We have not timed CPN Tools on it.
+A step slowed down as the queues grew. The cause was the binding search on places with thousands of
+timed tokens: `loadProcessor` tried every waiting block before its guard `length bl < 150`, which
+depends only on `bl`, rejected the full batch, and the search rebuilt the list of a place's tokens
+every time it looked at it. Fixed on 2026-11-30 (details in
+[performance.md](performance.md#a-model-whose-queue-grows)): each part of a guard is now checked
+as soon as its variables are bound, and the tokens are walked where they are. The runs give exactly
+the same results as before, with the same seed.
+
+| Run (JVM, seed 1, same machine) | Before | After |
+|---|---|---|
+| The file as it is, 3,000 steps | 11.7 s | 3.0 s |
+| With our guessed arcs, 10,000 steps | 30.5 s | 2.4 s |
+| With our guessed arcs, 20,000 steps | | 7.5 s |
+
+Time still grows faster than the number of steps, because the queue in front of the processor
+grows without limit in this model. Two things are left. Choosing a step lists every binding of the
+chosen transition, one per waiting block. And `dispatch` pairs every waiting order with every slide
+through the guard `#1 sd = #1 c`, which needs an index on `#1` to avoid. Both are possible next
+steps; we have not timed CPN Tools on this model.
 
 ## The other samples in that folder (2026-11-30)
 

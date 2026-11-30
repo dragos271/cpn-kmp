@@ -46,7 +46,7 @@ Christmas, "Friday next week maybe" (Friday 2026-12-11?), not yet confirmed.
 
 | # | Point | Status | Where |
 |---|---|---|---|
-| 3.1 | Have a look at `samples/Pathology.cpn` in [webminz/cpnui](https://github.com/webminz/cpnui) | ✅ looked at and run (2026-11-30): it needed `erlang` and `++` on list places, both fixed; three spots in the model stop cases reaching microscopy, as questions for him. The other 7 samples there were run too, which led to `x@t` timestamps, a clear error for swapped arc ends, the 7 missing random distributions and list-keeping `--`/`filter`/`ext_col`/`ext_ms` | [supervisor-pathology-model.md](supervisor-pathology-model.md) |
+| 3.1 | Have a look at `samples/Pathology.cpn` in [webminz/cpnui](https://github.com/webminz/cpnui) | ✅ looked at and run (2026-11-30): it needed `erlang` and `++` on list places, both fixed; three spots in the model stop cases reaching microscopy, as questions for him. The other 7 samples there were run too, which led to `x@t` timestamps, a clear error for swapped arc ends, the 7 missing random distributions and list-keeping `--`/`filter`/`ext_col`/`ext_ms`. Its growing queues showed a slowdown, fixed the same day (open item 7) | [supervisor-pathology-model.md](supervisor-pathology-model.md) |
 | 3.2 | Meet before Christmas, maybe Friday next week | 🟡 date to confirm | |
 
 ## Whiteboard at the meeting of 2026-11-23
@@ -69,5 +69,9 @@ not a request to build for the lab (clarified by the student, 2026-11-25).
 5. ~~Thesis template and DAT300 material (2.9, 2.10)~~ done 2026-11-29: both are in `thesis/main.tex`.
 6. Confirm the next meeting (3.2) and bring the questions on his `Pathology.cpn`
    ([supervisor-pathology-model.md](supervisor-pathology-model.md#questions-for-the-next-meeting)).
-7. Simulation speed on large markings, seen on his model (check a guard as soon as its variables are
-   bound); add a model like it to the benchmarks (RQ3).
+7. ~~Simulation speed on large markings, seen on his model~~ done 2026-11-30: guards are checked as
+   soon as their variables are bound, and the search no longer rebuilds a place's tokens on every
+   step. His model runs 4 to 13 times faster with the same results, and a model like it,
+   [batch-queue.cpnd](../examples/perf/batch-queue.cpnd), is in the benchmarks
+   ([performance.md](performance.md#a-model-whose-queue-grows)). Left: an index for guards that join
+   two places (`#1 sd = #1 c`), and a step that does not list all bindings of the chosen transition.

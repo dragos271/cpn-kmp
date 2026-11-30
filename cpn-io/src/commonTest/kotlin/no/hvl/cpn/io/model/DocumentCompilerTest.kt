@@ -337,6 +337,53 @@ class DocumentCompilerTest {
     }
 
     @Test
+    fun guardPartsAreCheckedEarlyButInOrder() {
+        // The search checks each part of a guard as soon as its variables are bound, left to right,
+        // so `hd l` is never evaluated on the empty list that `l <> []` rejects, whether the parts are
+        // a guard list or joined by `andalso`. The tuple pattern binds (k, s) directly, but a token
+        // whose k is outside the variable's narrower colour set still does not match.
+        for (guard in listOf("[l <> [], hd l = x]", "l <> [] andalso hd l = x")) {
+            val document =
+                CpnDocument(
+                    "Guards",
+                    """
+                    colset I = int;
+                    colset Small = int with 1..3;
+                    colset IL = list I;
+                    colset Pair = product I * I;
+                    var l : IL;
+                    var x : I;
+                    var k : Small;
+                    var s : I;
+                    """.trimIndent(),
+                    listOf(
+                        PageDocument(
+                            "P",
+                            "P",
+                            listOf(
+                                PlaceNode("P.Lists", "Lists", "IL", "1`[]++1`[5]++1`[6]", Point(0.0, 0.0)),
+                                PlaceNode("P.Xs", "Xs", "I", "1`5", Point(0.0, 0.0)),
+                                PlaceNode("P.Pairs", "Pairs", "Pair", "1`(2,1)++1`(9,1)", Point(0.0, 0.0)),
+                                PlaceNode("P.Done", "Done", "I", "", Point(0.0, 0.0)),
+                            ),
+                            listOf(TransitionNode("P.T", "T", guard, Point(0.0, 0.0))),
+                            listOf(
+                                ArcEdge("a1", "P.Lists", "P.T", no.hvl.cpn.core.ArcDirection.PLACE_TO_TRANSITION, "l"),
+                                ArcEdge("a2", "P.Xs", "P.T", no.hvl.cpn.core.ArcDirection.PLACE_TO_TRANSITION, "x"),
+                                ArcEdge("a3", "P.Pairs", "P.T", no.hvl.cpn.core.ArcDirection.PLACE_TO_TRANSITION, "(k,s)"),
+                                ArcEdge("a4", "P.Done", "P.T", no.hvl.cpn.core.ArcDirection.TRANSITION_TO_PLACE, "x + k"),
+                            ),
+                        ),
+                    ),
+                )
+            val simulator = Simulator(compiled(document), seed = 1)
+            assertEquals(listOf("(P'T 1, <k=2,l=[5],s=1,x=5>)"), simulator.enabled().map { it.toString() }, guard)
+            val lines = run(compiled(document), seed = 1, steps = 10).lines()
+            assertEquals("P'Done 1: 1`7", lines.single { it.startsWith("P'Done") }, guard)
+        }
+    }
+
+    @Test
     fun evaluationErrorsAreProblemsOfTheElement() {
         val document = ModelFiles.newModel().document
         val page = document.pages.single()

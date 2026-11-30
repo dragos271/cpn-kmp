@@ -19,6 +19,23 @@ class TimedMultisetTest {
     }
 
     @Test
+    fun theAvailableTokensCanBeWalkedWithoutBuildingThem() {
+        fun walked(now: Long): Multiset<String> {
+            val seen = mutableMapOf<String, Int>()
+            tokens.anyAvailable(now) { colour, count ->
+                seen[colour] = count
+                false
+            }
+            return Multiset.fromCounts(seen)
+        }
+        for (now in listOf(-1L, 0L, 3L, 4L, 5L, 9L)) assertEquals(tokens.available(now), walked(now), "at $now")
+        assertEquals(2, tokens.distinctCount)
+        var calls = 0
+        assertEquals(true, tokens.anyAvailable(9) { _, _ -> ++calls == 1 }, "stops at the first true")
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun theEarliestTimeADemandIsAvailable() {
         assertEquals(0, tokens.earliest(Multiset.of("a")))
         assertEquals(5, tokens.earliest(Multiset.of("a", "a")), "the second a is only there at 5")

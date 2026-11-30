@@ -81,6 +81,26 @@ class NetModelTest {
     }
 
     @Test
+    fun bindingsAreEqualWhateverTheOrderTheVariablesWereBoundIn() {
+        val a = Variable("a", ColourSets.INT)
+        val b = Variable("b", ColourSets.STRING)
+        val ab = Binding.of(a to 1, b to "x")
+        val ba = Binding.of(b to "x", a to 1)
+        assertEquals(ab, ba)
+        assertEquals(ab.hashCode(), ba.hashCode())
+        assertEquals("<a=1,b=\"x\">", ba.toString())
+        assertEquals(setOf(a, b), ba.variables)
+        assertEquals(2, ba.size)
+        assertFalse(ab == Binding.of(a to 2, b to "x"))
+        assertFalse(ab == Binding.of(a to 1))
+        // Binding a variable again replaces its value.
+        val replaced = ab.with(a, 5)
+        assertEquals(5, replaced[a])
+        assertEquals(2, replaced.size)
+        assertEquals(1, ab[a], "bindings are immutable")
+    }
+
+    @Test
     fun buildsHierarchicalNet() {
         val net =
             net("Protocol") {
