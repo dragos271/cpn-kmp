@@ -33,11 +33,21 @@ the start of each task and update it at the end.
 | 2.6 | Start by completing the matrix, then compare model and performance against Andreas's thesis and CPN Tools | ✅ against Garvik. 🟡 CPN Tools: only the times in Garvik's Appendix B; not run by us | [performance.md](performance.md) |
 | 2.7 | Performance analysis case | ✅ the whiteboard sketch of the pathology lab, runnable, with a Python `delay_section` and a what-if report | F15, [examples/pathology-lab](../examples/pathology-lab/README.md) |
 | 2.8 | Later we might get access to Andreas's tool | ✅ received and run 2026-11-23 | |
-| 2.9 | Have the thesis template ready | ⏳ **waiting for the student to send the template** | [thesis/outline.md](../thesis/outline.md) |
-| 2.10 | Dump material from DAT300 into the thesis | ⏳ **waiting for the DAT300 material** | [thesis/outline.md](../thesis/outline.md) |
+| 2.9 | Have the thesis template ready | ✅ template received 2026-11-29 (HVL/UiB LNCS template) and filled in with the work so far | [thesis/main.tex](../thesis/main.tex) |
+| 2.10 | Dump material from DAT300 into the thesis | ✅ the DAT300 text is the introduction and background in the template, reworked to lead into the tool, with the rest of the work added (2026-11-29) | [thesis/main.tex](../thesis/main.tex) |
 | 2.11 | Thesis deliverable 1: the tool, with more features and better performance | ✅ more features; faster than Garvik's tool on the same machine: simulation 1.6–4×, state space up to hundreds of times (2026-11-25) | [performance.md](performance.md) |
 | 2.12 | Thesis deliverable 2: reflection on the use of AI | 🟡 material collected, chapter not written | [ai-process.md](ai-process.md) |
 | 2.13 | Thesis deliverable 3: real-world use case, a pathology lab | ✅ the supervisor's sketch as a runnable use case of the general features (2026-11-25); it illustrates use in his lab, nothing is built for the lab itself | F15 |
+
+## Message of 2026-11-30 (meeting cancelled)
+
+The supervisor was ill and cancelled the meeting of 2026-11-30. He suggested meeting before
+Christmas, "Friday next week maybe" (Friday 2026-12-11?), not yet confirmed.
+
+| # | Point | Status | Where |
+|---|---|---|---|
+| 3.1 | Have a look at `samples/Pathology.cpn` in [webminz/cpnui](https://github.com/webminz/cpnui) | ✅ looked at and run (2026-11-30): it needed `erlang` and `++` on list places, both fixed; three spots in the model stop cases reaching microscopy, as questions for him. The other 7 samples there were run too, which led to `x@t` timestamps, a clear error for swapped arc ends, the 7 missing random distributions and list-keeping `--`/`filter`/`ext_col`/`ext_ms` | [supervisor-pathology-model.md](supervisor-pathology-model.md) |
+| 3.2 | Meet before Christmas, maybe Friday next week | 🟡 date to confirm | |
 
 ## Whiteboard at the meeting of 2026-11-23
 
@@ -56,4 +66,8 @@ not a request to build for the lab (clarified by the student, 2026-11-25).
 2. ~~F14 performance reports (2.5, 2.7)~~ `cpn perf` done 2026-11-25.
 3. ~~F13 Python external functions (2.4) and the pathology lab use case (2.13)~~ done 2026-11-25.
 4. Open the exported `.cpn` files in CPN Tools (1.5), and time CPN Tools ourselves (2.6).
-5. Thesis template and DAT300 material (2.9, 2.10): waiting for the student.
+5. ~~Thesis template and DAT300 material (2.9, 2.10)~~ done 2026-11-29: both are in `thesis/main.tex`.
+6. Confirm the next meeting (3.2) and bring the questions on his `Pathology.cpn`
+   ([supervisor-pathology-model.md](supervisor-pathology-model.md#questions-for-the-next-meeting)).
+7. Simulation speed on large markings, seen on his model (check a guard as soon as its variables are
+   bound); add a model like it to the benchmarks (RQ3).

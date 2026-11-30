@@ -63,7 +63,12 @@ internal object Library {
 
         // -- General
         v["^"] = fn2 { a, b -> (a as String) + (b as String) }
-        v["@"] = fn2 { a, b -> list(a) + list(b) }
+        // `@` is SML's list append, and in CPN ML also `x @ t`: the token x with the timestamp t, as in
+        // the initial marking ``1`()@0``. The type checker accepts the second only with an int on the right.
+        v["@"] =
+            fn2 { a, b ->
+                if (b is Number) toTimed(a).shifted(b.toLong() - interpreter.now) else list(a) + list(b)
+            }
 
         // -- CPN Tools list functions (provisional semantics, to be checked against CPN Tools in T4.2)
         v["^^"] = fn2 { a, b -> list(a) + list(b) }
@@ -246,13 +251,25 @@ internal object Library {
                 if (count == 0) Multiset.empty<Any?>() else Multiset.repeated(colour, count)
             }
         v["++"] =
-            fn2 { a, b -> if (a is TimedMultiset<*> || b is TimedMultiset<*>) toTimed(a) + toTimed(b) else toMultiset(a) + toMultiset(b) }
+            fn2 { a, b ->
+                when {
+                    a is TimedMultiset<*> || b is TimedMultiset<*> -> toTimed(a) + toTimed(b)
+                    // A multiset is a list in CPN Tools, so two lists add up to one list: on a place of
+                    // lists that is one token (`bl ++ [b]` grows a batch), elsewhere its elements.
+                    a is List<*> && b is List<*> -> a + b
+                    else -> toMultiset(a) + toMultiset(b)
+                }
+            }
+        // `+++` is CPN Tools' sum of timed multisets; `++` already keeps timestamps.
+        v["+++"] = v.getValue("++")
         v["--"] =
             fn2 { a, b ->
                 val x = toMultiset(a)
                 val y = toMultiset(b)
                 if (!(y subsetOf x)) raise("Fail", "--: $y is not contained in $x")
-                x - y
+                // On two lists the result is a list too (a multiset is a list in CPN Tools), so
+                // `bl -- [b]` on a place of lists is one token: the list without one b.
+                if (a is List<*> && b is List<*>) without(a, b) else x - y
             }
         v["**"] = fn2 { n, ms -> toMultiset(ms) * (n as Int) }
         v["=="] = fn2 { a, b -> toMultiset(a) == toMultiset(b) }
@@ -279,8 +296,33 @@ internal object Library {
                 }
                 chosen
             }
-        v["filter"] = curried { p, ms -> toMultiset(ms).filter { interpreter.call(p, it) as Boolean } }
-        v["ext_col"] = curried { f, ms -> toMultiset(ms).map { interpreter.call(f, it) } }
+        // On a list these give a list, in order, for the same reason as `++` and `--`.
+        v["filter"] =
+            curried { p, ms ->
+                if (ms is List<*>) {
+                    ms.filter {
+                        interpreter.call(
+                            p,
+                            it,
+                        ) as Boolean
+                    }
+                } else {
+                    toMultiset(ms).filter { interpreter.call(p, it) as Boolean }
+                }
+            }
+        v["ext_col"] =
+            curried { f, ms -> if (ms is List<*>) ms.map { interpreter.call(f, it) } else toMultiset(ms).map { interpreter.call(f, it) } }
+        // Each colour's multiset f(c), counted as often as c occurs.
+        v["ext_ms"] =
+            curried { f, ms ->
+                if (ms is List<*>) {
+                    ms.flatMap { asList(interpreter.call(f, it)) }
+                } else {
+                    toMultiset(ms).entries().fold(Multiset.empty<Any?>()) { sum, (colour, n) ->
+                        sum + toMultiset(interpreter.call(f, colour)) * n
+                    }
+                }
+            }
         v["list_to_ms"] = fn { l -> list(l).fold(Multiset.empty<Any?>()) { ms, x -> ms + Multiset.repeated(x, 1) } }
         // Sorted by a "less than" function: as a list, which a multiset is in CPN Tools.
         v["sort_ms"] =
@@ -326,6 +368,61 @@ internal object Library {
             }
         v["exponential"] = fn { rate -> MlReal(-ln(1.0 - random().nextDouble()) / real(rate)) }
         v["bernoulli"] = fn { p -> if (random().nextDouble() < real(p)) 1 else 0 }
+        v["erlang"] =
+            fn2 { n, rate ->
+                // The sum of n exponential draws with the given rate, as in CPN Tools: mean n / rate.
+                val phases = n as Int
+                if (phases < 1) raise("Fail", "erlang: needs at least one phase, got $phases")
+                var sum = 0.0
+                repeat(phases) { sum += -ln(1.0 - random().nextDouble()) / real(rate) }
+                MlReal(sum)
+            }
+        // The rest of CPN Tools' distributions (cpntools.org, "Random distribution functions"), with
+        // its argument checks. Each uses only the seeded source, so runs repeat on every platform.
+        v["binomial"] =
+            fn2 { n, p ->
+                val trials = n as Int
+                val chance = real(p)
+                if (trials < 1 || chance !in 0.0..1.0) raise("Fail", "binomial: needs n >= 1 and 0.0 <= p <= 1.0")
+                var k = 0
+                repeat(trials) { if (random().nextDouble() < chance) k++ }
+                k
+            }
+        v["chisq"] =
+            fn { n ->
+                val degrees = n as Int
+                if (degrees < 1) raise("Fail", "chisq: needs n >= 1, got $degrees")
+                MlReal(chiSquare(degrees, random()))
+            }
+        v["student"] =
+            fn { n ->
+                val degrees = n as Int
+                if (degrees < 1) raise("Fail", "student: needs n >= 1, got $degrees")
+                MlReal(standardNormal(random()) / sqrt(chiSquare(degrees, random()) / degrees))
+            }
+        v["gamma"] =
+            fn2 { l, k ->
+                // l is the rate and k the shape, as in CPN Tools: mean k / l.
+                if (real(l) <= 0.0 || real(k) <= 0.0) raise("Fail", "gamma: needs l > 0.0 and k > 0.0")
+                MlReal(standardGamma(real(k), random()) / real(l))
+            }
+        v["beta"] =
+            fn2 { a, b ->
+                if (real(a) <= 0.0 || real(b) <= 0.0) raise("Fail", "beta: needs a > 0.0 and b > 0.0")
+                val x = standardGamma(real(a), random())
+                MlReal(x / (x + standardGamma(real(b), random())))
+            }
+        v["rayleigh"] =
+            fn { s ->
+                if (real(s) <= 0.0) raise("Fail", "rayleigh: needs s > 0.0")
+                MlReal(real(s) * sqrt(-2.0 * ln(1.0 - random().nextDouble())))
+            }
+        v["weibull"] =
+            fn2 { lambda, k ->
+                // lambda the scale and k the shape (the usual names; CPN Tools' page gives no formula).
+                if (real(lambda) <= 0.0 || real(k) <= 0.0) raise("Fail", "weibull: needs lambda > 0.0 and k > 0.0")
+                MlReal(real(lambda) * (-ln(1.0 - random().nextDouble())).pow(1.0 / real(k)))
+            }
         v["poisson"] =
             fn { mean ->
                 // Knuth's method; fine for the small means used in models.
@@ -410,6 +507,52 @@ internal object Library {
     private fun isNegative(value: Any?): Boolean = if (value is MlReal) value.value < 0 else (value as Number).toLong() < 0
 
     private fun real(value: Any?): Double = (value as MlReal).value
+
+    /** [list] with the first occurrence of each element of [removed] taken out. */
+    private fun without(
+        list: List<*>,
+        removed: List<*>,
+    ): List<Any?> {
+        val result = list.toMutableList<Any?>()
+        for (r in removed) {
+            val i = result.indexOfFirst { valuesEqual(it, r) }
+            if (i >= 0) result.removeAt(i)
+        }
+        return result
+    }
+
+    /** A standard normal draw (Box-Muller), from the seeded source. */
+    private fun standardNormal(random: RandomSource): Double {
+        val u = 1.0 - random.nextDouble()
+        val w = random.nextDouble()
+        return sqrt(-2.0 * ln(u)) * cos(2.0 * PI * w)
+    }
+
+    private fun chiSquare(
+        degrees: Int,
+        random: RandomSource,
+    ): Double {
+        var sum = 0.0
+        repeat(degrees) { standardNormal(random).let { z -> sum += z * z } }
+        return sum
+    }
+
+    /** A gamma draw with the given shape and rate 1 (Marsaglia and Tsang; shape < 1 boosted). */
+    private fun standardGamma(
+        shape: Double,
+        random: RandomSource,
+    ): Double {
+        if (shape < 1.0) return standardGamma(shape + 1.0, random) * (1.0 - random.nextDouble()).pow(1.0 / shape)
+        val d = shape - 1.0 / 3.0
+        val c = 1.0 / sqrt(9.0 * d)
+        while (true) {
+            val x = standardNormal(random)
+            val v = (1.0 + c * x).let { it * it * it }
+            if (v <= 0.0) continue
+            val u = 1.0 - random.nextDouble()
+            if (ln(u) < 0.5 * x * x + d - d * v + d * ln(v)) return d * v
+        }
+    }
 
     private fun isZero(value: Any?): Boolean = (value as Number).toLong() == 0L
 

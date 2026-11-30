@@ -273,6 +273,7 @@ internal object Basis {
         Option.map : ('a -> 'b) -> 'a option -> 'b option
         ` : int * 'a -> 'a ms
         ++ : 'a ms * 'a ms -> 'a ms
+        +++ : 'a ms * 'a ms -> 'a ms
         -- : 'a ms * 'a ms -> 'a ms
         ** : int * 'a ms -> 'a ms
         == : ''a ms * ''a ms -> bool
@@ -287,6 +288,7 @@ internal object Basis {
         random : 'a ms -> 'a
         filter : ('a -> bool) -> 'a ms -> 'a ms
         ext_col : ('a -> 'b) -> 'a ms -> 'b ms
+        ext_ms : ('a -> 'b ms) -> 'a ms -> 'b ms
         ms_to_col : 'a ms -> 'a
         list_to_ms : 'a list -> 'a ms
         sort_ms : ('a * 'a -> bool) -> 'a ms -> 'a ms
@@ -298,6 +300,14 @@ internal object Basis {
         uniform : real * real -> real
         normal : real * real -> real
         exponential : real -> real
+        erlang : int * real -> real
+        binomial : int * real -> int
+        chisq : int -> real
+        student : int -> real
+        gamma : real * real -> real
+        beta : real * real -> real
+        rayleigh : real -> real
+        weibull : real * real -> real
         bernoulli : real -> int
         poisson : real -> int
         con true : bool

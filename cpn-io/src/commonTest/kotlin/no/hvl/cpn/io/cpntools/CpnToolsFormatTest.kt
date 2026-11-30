@@ -187,6 +187,27 @@ class CpnToolsFormatTest {
     }
 
     @Test
+    fun anArcWithSwappedEndsIsReportedNotACrash() {
+        // As in a hand-written sample: the transition's id as the place end and the place's as the transition end.
+        val swapped =
+            model.replace(
+                "<transend idref=\"T\"/><placeend idref=\"A\"/>\n        <annot id=\"a2t\">",
+                "<transend idref=\"A\"/><placeend idref=\"T\"/>\n        <annot id=\"a2t\">",
+            )
+        check(swapped != model)
+        val e = assertFailsWith<ModelFormatException> { CpnToolsFormat.read(swapped, "x") }
+        assertTrue("swapped" in e.message.orEmpty(), e.message)
+    }
+
+    @Test
+    fun timeDelaysOnInputArcsAreNoted() {
+        val delayed = model.replace("<annot id=\"a1t\"><text>n</text></annot>", "<annot id=\"a1t\"><text>n@+5</text></annot>")
+        check(delayed != model)
+        val notes = CpnToolsFormat.read(delayed, "x").notes
+        assertTrue(notes.any { "1 time delays on input arcs are ignored" in it }, "$notes")
+    }
+
+    @Test
     fun rejectsFilesThatAreNotCpnTools() {
         assertTrue(CpnToolsFormat.recognises(model))
         assertFailsWith<ModelFormatException> { CpnToolsFormat.read("<html/>", "x") }

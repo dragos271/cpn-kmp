@@ -89,6 +89,32 @@ class TimedNetTest {
     }
 
     @Test
+    fun anAbsoluteTimestampInTheInitialMarking() {
+        // ``1`()@5`` (as in CPN Tools files) is the token () at time 5, the same as ``1`()@+5`` at time 0;
+        // `@` has SML's precedence, so a sum of such tokens needs parentheses; on lists it is still append.
+        val absolute =
+            document.updatePlace("P", "Start") { it.copy(initialMarking = "1`()@5") }.let { doc ->
+                doc.copy(declarations = doc.declarations + "val joined = [1] @ [2, 3];\n")
+            }
+        assertEquals(emptyList(), absolute.check())
+        val simulator = Simulator(assertNotNull(absolute.compile().net), seed = 1)
+        simulator.run(100)
+        assertEquals(
+            listOf("0 Count", "4 Count", "5 Go", "8 Count"),
+            simulator.trace.map { "${it.time} ${it.element.transition.name.substringAfter('\'').substringBefore(' ')}" },
+        )
+        val two = document.updatePlace("P", "Start") { it.copy(initialMarking = "(1`()@0) ++ (1`()@5)") }
+        assertEquals(emptyList(), two.check())
+        val twoTokens = Simulator(assertNotNull(two.compile().net), seed = 1)
+        val start =
+            twoTokens.flatNet.net.pages
+                .single()
+                .places
+                .single { it.name.substringAfter('\'').startsWith("Start") }
+        assertEquals("1`()@0+++1`()@5", twoTokens.marking.tokensOf(start))
+    }
+
+    @Test
     fun theTraceShowsTheTime() {
         val simulator = Simulator(assertNotNull(document.compile().net), seed = 1)
         simulator.run(2)

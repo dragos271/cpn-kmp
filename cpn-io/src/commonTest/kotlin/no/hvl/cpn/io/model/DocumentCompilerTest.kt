@@ -247,6 +247,96 @@ class DocumentCompilerTest {
     }
 
     @Test
+    fun aSumOnAPlaceOfListsIsOneListToken() {
+        // A batch collected as in the supervisor's Pathology.cpn: `bl ++ [b]` on a place of lists is
+        // one longer list (a multiset is a list in CPN Tools), not the two tokens `bl` and `[b]`.
+        val document =
+            CpnDocument(
+                "Batch",
+                """
+                colset B = int timed;
+                colset BL = list B;
+                var b : B;
+                var bl : BL;
+                """.trimIndent(),
+                listOf(
+                    PageDocument(
+                        "P",
+                        "P",
+                        listOf(
+                            PlaceNode("P.Blocks", "Blocks", "B", "1`1++1`2++1`3", Point(0.0, 0.0)),
+                            PlaceNode("P.Batch", "Batch", "BL", "1`[]", Point(0.0, 0.0)),
+                        ),
+                        listOf(TransitionNode("P.Load", "Load", "", Point(0.0, 0.0))),
+                        listOf(
+                            ArcEdge("a1", "P.Blocks", "P.Load", no.hvl.cpn.core.ArcDirection.PLACE_TO_TRANSITION, "b"),
+                            ArcEdge("a2", "P.Batch", "P.Load", no.hvl.cpn.core.ArcDirection.PLACE_TO_TRANSITION, "bl"),
+                            ArcEdge("a3", "P.Batch", "P.Load", no.hvl.cpn.core.ArcDirection.TRANSITION_TO_PLACE, "bl ++ [b]"),
+                        ),
+                    ),
+                ),
+            )
+        val lines = run(compiled(document), seed = 1, steps = 10).lines()
+        val batch = lines.single { it.startsWith("P'Batch") }
+        assertEquals(1, Regex("\\[").findAll(batch).count(), batch)
+        assertTrue(listOf("1", "2", "3").all { it in batch }, batch)
+    }
+
+    @Test
+    fun listOperationsOnAPlaceOfListsGiveOneListToken() {
+        // `--`, `filter` and `ext_col` on a list are lists in CPN Tools, so each is one token here.
+        val document =
+            CpnDocument(
+                "Lists",
+                "colset I = int;\ncolset IL = list I;\nvar bl : IL;\n",
+                listOf(
+                    PageDocument(
+                        "P",
+                        "P",
+                        listOf(
+                            PlaceNode("P.Batch", "Batch", "IL", "1`[1,2,3]", Point(0.0, 0.0)),
+                            PlaceNode("P.Kept", "Kept", "IL", "", Point(0.0, 0.0)),
+                            PlaceNode("P.Doubled", "Doubled", "IL", "", Point(0.0, 0.0)),
+                            PlaceNode("P.Loose", "Loose", "I", "", Point(0.0, 0.0)),
+                        ),
+                        listOf(TransitionNode("P.Take", "Take", "length bl = 3", Point(0.0, 0.0))),
+                        listOf(
+                            ArcEdge("a1", "P.Batch", "P.Take", no.hvl.cpn.core.ArcDirection.PLACE_TO_TRANSITION, "bl"),
+                            ArcEdge("a2", "P.Batch", "P.Take", no.hvl.cpn.core.ArcDirection.TRANSITION_TO_PLACE, "bl -- [2]"),
+                            ArcEdge(
+                                "a3",
+                                "P.Kept",
+                                "P.Take",
+                                no.hvl.cpn.core.ArcDirection.TRANSITION_TO_PLACE,
+                                "filter (fn x => x > 1) bl",
+                            ),
+                            ArcEdge(
+                                "a4",
+                                "P.Doubled",
+                                "P.Take",
+                                no.hvl.cpn.core.ArcDirection.TRANSITION_TO_PLACE,
+                                "ext_col (fn x => 2 * x) bl",
+                            ),
+                            // On a place of single ints the same list is three tokens, as before.
+                            ArcEdge(
+                                "a5",
+                                "P.Loose",
+                                "P.Take",
+                                no.hvl.cpn.core.ArcDirection.TRANSITION_TO_PLACE,
+                                "filter (fn x => x > 0) bl",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        val lines = run(compiled(document), seed = 1, steps = 10).lines()
+        assertEquals("P'Batch 1: 1`[1,3]", lines.single { it.startsWith("P'Batch") })
+        assertEquals("P'Kept 1: 1`[2,3]", lines.single { it.startsWith("P'Kept") })
+        assertEquals("P'Doubled 1: 1`[2,4,6]", lines.single { it.startsWith("P'Doubled") })
+        assertEquals("P'Loose 1: 1`1++1`2++1`3", lines.single { it.startsWith("P'Loose") })
+    }
+
+    @Test
     fun evaluationErrorsAreProblemsOfTheElement() {
         val document = ModelFiles.newModel().document
         val page = document.pages.single()

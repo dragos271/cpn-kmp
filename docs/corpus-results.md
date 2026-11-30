@@ -38,7 +38,7 @@ T2.10 (multisets as lists, `mult`, `sort_ms`) made 9 more models run:
 | Cause | Models | What CPN Tools does | Where to fix |
 |---|---|---|---|
 | **SML file I/O and `use`**: `TextIO`, loading `.sml` files (MQTT's functions live in `mqtt.sml`), code segments that write logs | 7: the four NatCPN models, `QueueSystem`, `DisCSP`, `MQTT` | Runs the SML/NJ Basis and loads the files | Out of scope (instrumentation and logging), or offer a stub |
-| **Timed patterns** such as `p@t` (timestamps in function arguments) | 3: the three `PerformanceProtocol` models | Supports them | Not supported yet: `@` (absolute timestamps) is not part of T3.2 |
+| **Timed patterns** such as `p@t` (timestamps in function arguments) | 3: the three `PerformanceProtocol` models | Supports them | Not supported yet: `x@t` on tokens works since 2026-11-30, but not as a pattern that binds `t` |
 | **Inhibitor and reset arcs** | 2: `lecture2-ptnets`, `singlePaxos` | Supports them | Open question for the supervisor |
 | **Equality on `real`** | 1: `fuelstation-cpn-ide` | Its SML/NJ version accepts `=` on reals, which SML'97 does not | Decide whether to allow it |
 | **An unused broken declaration**: `var dp : DATAP`, where `DATAP` is never declared | 1: `3-1UnionRecord` | Checks each declaration on its own, so an unused bad one does not block simulation | Per-declaration checking |

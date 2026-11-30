@@ -5,6 +5,7 @@ import no.hvl.cpn.lang.ast.SourceText
 import no.hvl.cpn.lang.parse.CpnMlParser
 import no.hvl.cpn.lang.types.TypeChecker
 import no.hvl.cpn.lang.types.TypeEnvironment
+import no.hvl.cpn.lang.value.MlReal
 import no.hvl.cpn.lang.value.formatValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -223,6 +224,68 @@ class InterpreterTest {
         interpreter.random = RandomSource.seeded(7)
         val again = (1..50).map { interpreter.evaluate(parser.parseExpression(SourceText("e", "discrete (1, 6) + NO.ran () * 0"))) as Int }
         assertEquals(draws, again)
+    }
+
+    @Test
+    fun erlangIsASumOfExponentialsWithMeanPhasesOverRate() {
+        val (parser, interpreter) = interpreter("")
+        interpreter.random = RandomSource.seeded(11)
+        val expression = parser.parseExpression(SourceText("e", "erlang (5, 2.0)"))
+        val draws = (1..20_000).map { (interpreter.evaluate(expression) as MlReal).value }
+        assertTrue(draws.all { it > 0.0 })
+        val mean = draws.average()
+        assertTrue(mean in 2.45..2.55, "mean $mean, expected about 5 / 2.0 = 2.5")
+        val variance = draws.sumOf { (it - mean) * (it - mean) } / draws.size
+        assertTrue(variance in 1.15..1.35, "variance $variance, expected about 5 / 2.0^2 = 1.25")
+    }
+
+    @Test
+    fun everyCpnToolsDistributionHasTheDocumentedMeanAndVariance() {
+        // (expression, mean, variance); the means and variances are the textbook ones for the
+        // parameters CPN Tools documents (gamma: rate l, shape k; weibull: scale lambda, shape k).
+        val cases =
+            listOf(
+                Triple("real (binomial (10, 0.3))", 3.0, 2.1),
+                Triple("chisq 4", 4.0, 8.0),
+                Triple("student 10", 0.0, 1.25),
+                Triple("gamma (2.0, 3.0)", 1.5, 0.75),
+                Triple("gamma (1.0, 0.5)", 0.5, 0.5),
+                Triple("beta (2.0, 3.0)", 0.4, 0.04),
+                Triple("rayleigh 2.0", 2.5066, 1.7168),
+                Triple("weibull (2.0, 1.5)", 1.8055, 1.5027),
+                Triple("erlang (3, 0.5)", 6.0, 12.0),
+            )
+        val (parser, interpreter) = interpreter("")
+        for ((text, mean, variance) in cases) {
+            interpreter.random = RandomSource.seeded(3)
+            val expression = parser.parseExpression(SourceText("e", text))
+            val draws = (1..40_000).map { (interpreter.evaluate(expression) as MlReal).value }
+            val m = draws.average()
+            val v = draws.sumOf { (it - m) * (it - m) } / draws.size
+            assertTrue(
+                kotlin.math.abs(m - mean) <= 0.03 * kotlin.math.sqrt(variance) + 0.01 * kotlin.math.abs(mean),
+                "$text: mean $m, expected $mean",
+            )
+            assertTrue(kotlin.math.abs(v - variance) <= 0.08 * variance, "$text: variance $v, expected $variance")
+        }
+    }
+
+    @Test
+    fun distributionsCheckTheirArguments() {
+        val (parser, interpreter) = interpreter("")
+        for (text in listOf("binomial (0, 0.5)", "chisq 0", "gamma (0.0, 1.0)", "weibull (1.0, 0.0)", "rayleigh 0.0", "erlang (0, 1.0)")) {
+            assertFailsWith<EvaluationException>(text) { interpreter.evaluate(parser.parseExpression(SourceText("e", text))) }
+        }
+    }
+
+    @Test
+    fun timedSumAndExtMs() {
+        val (parser, interpreter) = interpreter("colset I = int;")
+
+        fun eval(text: String) = formatValue(interpreter.evaluate(parser.parseExpression(SourceText("e", text))))
+        assertEquals(eval("1`1 ++ 2`2"), eval("1`1 +++ 2`2"))
+        // Each of the two 1s gives 1`1 ++ 2`2.
+        assertEquals(eval("2`1 ++ 4`2"), eval("ext_ms (fn x => 1`x ++ 2`(x + 1)) (2`1)"))
     }
 
     @Test

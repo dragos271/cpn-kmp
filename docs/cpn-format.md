@@ -15,7 +15,7 @@ app edits and `cpn simulate` runs. It is plain common Kotlin with its own small 
 | `<fusioninfo name>` | The place's fusion set | |
 | `<trans>`: `text`, `cond`, `time`, `priority`, `code` | A transition with guard, time, priority and code | The time region `@+expr` is the transition's delay (T3.2); priority is ignored; code segments are reported as unsupported |
 | `<subst subpage portsock="(port,socket)…">` | A substitution transition and its port/socket assignments | The pairs are (port place on the subpage, socket place on this page) |
-| `<arc orientation>`: `PtoT`, `TtoP`, `BOTHDIR`, `Inhibitor`, `Reset` | An arc with direction and kind | Inhibitor and reset arcs are reported as unsupported |
+| `<arc orientation>`: `PtoT`, `TtoP`, `BOTHDIR`, `Inhibitor`, `Reset` | An arc with direction and kind | Inhibitor and reset arcs are reported as unsupported; a time delay (`@+`) on an input arc is ignored, with a note; an arc whose place and transition ends are swapped is an error |
 | `<annot>`, `<bendpoint serial>` | The arc inscription; bend points in serial order | |
 | `<ellipse w h>`, `<box w h>`, and the `posattr` of every inscription region | Node sizes and label positions | The app draws labels where CPN Tools does, with all their lines, and arcs through their bend points |
 | `<globbox>`: `block`, `color`, `var`, `ml`, `globref`, `use` | The declarations text | See below |

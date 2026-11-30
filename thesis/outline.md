@@ -12,7 +12,7 @@ The thesis delivers three things (from the supervisor meeting, 2026-11):
 | # | Chapter | What goes in | Material that exists |
 |---|---|---|---|
 | 1 | Introduction | Problem, motivation, research questions, contributions, structure | [vision.md](../docs/vision.md) |
-| 2 | Background | Coloured Petri Nets (definitions, timed nets, state spaces), CPN ML, CPN Tools and its `.cpn` format, Kotlin Multiplatform, AI coding assistants | [cpn-format.md](../docs/cpn-format.md); DAT300 material (to add) |
+| 2 | Background | Coloured Petri Nets (definitions, timed nets, state spaces), CPN ML, CPN Tools and its `.cpn` format, Kotlin Multiplatform, AI coding assistants | [cpn-format.md](../docs/cpn-format.md); the DAT300 text in `main.tex` |
 | 3 | Related work | Garvik (2022), Gjesdal (2023), other CPN tools (CPN IDE, Access/CPN, cpn-js), Petri net tools in general | [comparison.md](../docs/comparison.md) |
 | 4 | Method | Spec-driven development with an AI assistant: vision, feature spec with definitions of done, task loop, how work is checked (tests, mutations, oracles) | [ai-process.md](../docs/ai-process.md) §1–4, [feature-spec.md](../docs/feature-spec.md) |
 | 5 | Design and implementation | Architecture (modules), CPN ML front end (parser, type checker, interpreter), simulator, timed semantics, state space and report, `.cpn` import/export and round-trip stability, app, CLI | Source code and its KDoc, [cpn-format.md](../docs/cpn-format.md), [json-format.md](../docs/json-format.md), TASKS.md |
@@ -25,6 +25,7 @@ The thesis delivers three things (from the supervisor meeting, 2026-11):
 
 ## Still needed
 
-- The official thesis template (HVL/UiB master's thesis, LaTeX or Word) in `thesis/`.
-- DAT300 material: which parts go into Background (chapter 2) and Method (chapter 4).
+- ~~The official thesis template~~: received 2026-11-29, the HVL/UiB LNCS template. `main.tex` has the
+  work so far in it, with screenshots from the app; build it with `tectonic main.tex` in this folder.
+- ~~DAT300 material~~: it is the introduction and background already in the template (2026-11-29).
 - Supervisor decisions listed in [feature-spec.md](../docs/feature-spec.md#open-questions-for-the-supervisor).

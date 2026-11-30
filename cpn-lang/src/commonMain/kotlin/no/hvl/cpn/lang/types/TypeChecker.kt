@@ -330,21 +330,10 @@ public class TypeChecker(
             }
             is AppExpr -> application(expr.function, expression(expr.function, env), expression(expr.argument, env), expr.argument)
             is InfixExpr -> {
-                val operator = IdentExpr(expr.operator).at(expr.span)
-                val operatorType = identifier(operator, env)
-                val argumentType = tuple(expression(expr.left, env), expression(expr.right, env))
-                val result = fresh()
-                try {
-                    unifier.unify(operatorType, FunType(argumentType, result))
-                } catch (e: UnifyException) {
-                    val printer = TypePrinter()
-                    val (left, right) = tupleElements(prune(argumentType) as RecordType)!!.map { printer.print(it) }
-                    val text = "operator ${expr.operator.text} cannot be applied to $left and $right (it takes ${printer.print(
-                        operatorType,
-                    )})"
-                    fail(expr, if (e.detail == null) text else "$text: ${e.detail}")
-                }
-                result
+                val leftType = expression(expr.left, env)
+                val rightType = expression(expr.right, env)
+                // CPN ML's `x @ t`, a token with the timestamp t, next to SML's list append.
+                if (isTimestamp(expr, leftType, rightType)) leftType else infix(expr, leftType, rightType, env)
             }
             is TypedExpr ->
                 expression(expr.expr, env).also { t ->
@@ -453,6 +442,43 @@ public class TypeChecker(
     }
 
     private fun describe(e: Expr): String = if (e is IdentExpr) e.name.text else "this function"
+
+    private fun infix(
+        expr: InfixExpr,
+        leftType: Type,
+        rightType: Type,
+        env: TypeEnvironment,
+    ): Type {
+        val operator = IdentExpr(expr.operator).at(expr.span)
+        val operatorType = identifier(operator, env)
+        val argumentType = tuple(leftType, rightType)
+        val result = fresh()
+        try {
+            unifier.unify(operatorType, FunType(argumentType, result))
+        } catch (e: UnifyException) {
+            val printer = TypePrinter()
+            val (left, right) = tupleElements(prune(argumentType) as RecordType)!!.map { printer.print(it) }
+            val text = "operator ${expr.operator.text} cannot be applied to $left and $right (it takes ${printer.print(
+                operatorType,
+            )})"
+            fail(expr, if (e.detail == null) text else "$text: ${e.detail}")
+        }
+        return result
+    }
+
+    /**
+     * True if [expr] is `x @ t` with an int `t` and an `x` that is not a list: a token with an absolute
+     * timestamp (``1`()@0``) rather than SML's list append, which keeps every other use.
+     */
+    private fun isTimestamp(
+        expr: InfixExpr,
+        leftType: Type,
+        rightType: Type,
+    ): Boolean {
+        if (expr.operator.text != "@" || expr.operator.qualifiers.isNotEmpty()) return false
+        val left = prune(leftType)
+        return prune(rightType) == INT && !(left is TypeCon && left.name == "list")
+    }
 
     private fun logical(
         left: Expr,

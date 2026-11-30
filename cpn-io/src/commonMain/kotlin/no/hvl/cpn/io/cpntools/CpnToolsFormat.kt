@@ -410,8 +410,7 @@ private class CpnToolsReader(
         val name = e.child("pageattr")?.get("name") ?: id
         val places = e.children("place").map(::place)
         val transitions = e.children("trans").map(::transition)
-        val nodes = (places.map { it.id } + transitions.map { it.id }).toSet()
-        val arcs = e.children("arc").map { arc(it, nodes, name) }
+        val arcs = e.children("arc").map { arc(it, places.map { p -> p.id }.toSet(), transitions.map { t -> t.id }.toSet(), name) }
         return PageDocument(id, name, places, transitions, arcs)
     }
 
@@ -464,15 +463,26 @@ private class CpnToolsReader(
 
     private fun arc(
         e: XmlElement,
-        nodes: Set<String>,
+        places: Set<String>,
+        transitions: Set<String>,
         page: String,
     ): ArcEdge {
         val id = e.requireId()
         val place = e.child("placeend")?.get("idref") ?: throw ModelFormatException("arc", "arc $id has no place end")
         val transition = e.child("transend")?.get("idref") ?: throw ModelFormatException("arc", "arc $id has no transition end")
-        for (end in listOf(place, transition)) {
-            if (end !in nodes) throw ModelFormatException("arc", "arc $id on page $page refers to $end, which is not on that page")
+
+        fun check(
+            end: String,
+            expected: Set<String>,
+            other: Set<String>,
+            what: String,
+        ) {
+            if (end in expected) return
+            val why = if (end in other) "which is not a $what (the arc's ends are swapped)" else "which is not on that page"
+            throw ModelFormatException("arc", "arc $id on page $page has $what end $end, $why")
         }
+        check(place, places, transitions, "place")
+        check(transition, transitions, places, "transition")
         val (direction, kind) =
             when (val o = e["orientation"]) {
                 "PtoT" -> ArcDirection.PLACE_TO_TRANSITION to ArcKind.NORMAL
@@ -539,6 +549,12 @@ private class CpnToolsReader(
             if (n > 0) notes += "$n $what"
         }
         count(transitions.count { it.priority.isNotEmpty() && it.priority != "P_NORMAL" }, "transition priorities are ignored")
+        count(
+            pages.sumOf { page ->
+                page.arcs.count { it.direction != ArcDirection.TRANSITION_TO_PLACE && "@+" in it.inscription }
+            },
+            "time delays on input arcs are ignored (in CPN Tools they let a token be taken that much earlier)",
+        )
         count(net.descendants("monitor").size, "monitors are ignored")
         count(net.children("page").sumOf { it.children("Aux").size }, "auxiliary graphics (text, shapes) are ignored")
         if (net.children("page").any { it.descendants("channel").any { c -> c.childText("text")?.isNotBlank() == true } }) {

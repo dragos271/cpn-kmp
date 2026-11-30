@@ -66,8 +66,18 @@ public class CpnMlInscriptions(
      * The summands of an arc inscription that is a sum of patterns, ``1`(n1,1) ++ 1`(n2,2)``, so each
      * can become an arc of its own and bind its variables from a token; `[expr]` otherwise. Arcs
      * between the same place and transition add up, so this changes nothing but the binding search.
+     *
+     * On a place of [colourSet] that holds lists the sum is one token, not several: a multiset is a
+     * list in CPN Tools, so `bl ++ [b]` there is the list `bl` with `b` added, as when a model collects
+     * a batch. Such a sum is kept whole.
      */
-    public fun summands(expr: Expr): List<Expr> {
+    public fun summands(
+        expr: Expr,
+        colourSet: CpnColourSet? = null,
+    ): List<Expr> {
+        val untimed = if (colourSet is TimedColourSet) colourSet.untimed else colourSet
+        if (untimed is ListColourSet) return listOf(expr)
+
         fun flatten(e: Expr): List<Expr> =
             if (e is InfixExpr &&
                 e.operator.text == "++" &&

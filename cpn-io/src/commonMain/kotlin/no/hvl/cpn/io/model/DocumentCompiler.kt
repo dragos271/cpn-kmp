@@ -171,7 +171,7 @@ private class DocumentCompiler(
                 } else {
                     // A sum of patterns becomes one arc per summand (ids arc, arc#2, ...): see CpnMlInscriptions.summands.
                     val (expr, source) = expression(arc.inscription, arc.id)
-                    inscriptions.summands(expr).mapIndexed { i, part ->
+                    inscriptions.summands(expr, place.colourSet as CpnColourSet).mapIndexed { i, part ->
                         val id = if (i == 0) arc.id else "${arc.id}#${i + 1}"
                         Arc(id, place, transition, arc.direction, inscriptions.arc(part, place.colourSet as CpnColourSet, source))
                     }

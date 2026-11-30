@@ -107,10 +107,10 @@ models.
 | SML structures and signatures | ✅ | n/a | ❌ out of scope |
 | Loading `.sml` files (`use`), `TextIO` | ✅ | ❌ | ❌ reported as unsupported (7 corpus models) |
 | **Expressions** | | | |
-| Multisets: `` ` ``, `++`, `--`, `<<=`, `empty`, `size`, `cf` | ✅ | 🟡 `^`, `++`, `--`, `<<=` | ✅ |
+| Multisets: `` ` ``, `++`, `--`, `<<=`, `empty`, `size`, `cf`, `filter`, `ext_col`, `ext_ms` | ✅ | 🟡 `^`, `++`, `--`, `<<=` | ✅ |
 | Multisets as lists (`ms_to_list`, `list_to_ms`, `sort_ms`, `mult`) | ✅ | ❌ | ✅ |
 | Basis library (`List`, `String`, `Int`, `Real`, `Char`, `Math`, `Option`) | ✅ | ✅ .NET library instead | ✅ the parts models use |
-| Random distributions (`uniform`, `normal`, `exponential`, `poisson`, `bernoulli`, `discrete`) | ✅ | ❌ | ✅ seeded: the same run on every platform |
+| Random distributions: all 14 CPN Tools documents (`bernoulli`, `beta`, `binomial`, `chisq`, `discrete`, `erlang`, `exponential`, `gamma`, `normal`, `poisson`, `rayleigh`, `student`, `uniform`, `weibull`) | ✅ | ❌ | ✅ seeded: the same run on every platform; mean and variance tested |
 | Equality on `real` | 🟡 accepted by SML/NJ, not SML'97 | n/a | ❌ rejected (1 corpus model) |
 | **Inscriptions** | | | |
 | Guards (a boolean or a list) | ✅ | ✅ | ✅ |
@@ -118,9 +118,12 @@ models.
 | Variables bound by enumerating small colour sets | ✅ | ✅ enums and `bool` | ✅ |
 | Double arcs | ✅ | ✅ | ✅ |
 | Timestamps on tokens (`@+d`), transition delays, `time()` | ✅ | ❌ | ✅ |
-| Absolute timestamps in patterns (`x@t`) | ✅ | ❌ | ❌ (3 corpus models) |
+| Absolute timestamps on tokens (``1`()@0``) and the timed sum `+++` | ✅ | ❌ | ✅ (since 2026-11-30) |
+| Absolute timestamps in patterns (`x@t` on input arcs) | ✅ | ❌ | ❌ (3 corpus models) |
+| Time delays on input arcs | ✅ | ❌ | ❌ ignored, with a note |
 | Code segments | ✅ | ❌ | ❌ reported |
 | Transition priorities | ✅ | ❌ | ❌ read and kept, not used |
+| Colour set functions `cs.lt`, `cs.of_<id>`, `cs.set_<id>` | ✅ | ❌ | ❌ not yet (`all`, `ran`, `size`, `ord`, `col`, `mkstr`, `mkstr_ms`, `legal`, `mult` are) |
 | Inhibitor and reset arcs | ✅ | ❌ | ❌ (2 corpus models) |
 | **Model structure** | | | |
 | Several pages, substitution transitions, ports and sockets | ✅ | ❌ one page | ✅ |
