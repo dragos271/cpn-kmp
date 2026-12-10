@@ -44,14 +44,40 @@ is a second, independent check.
 
 | Date | Tool and version | File | Opens | Syntax check | Same final marking | Saved file runs here | Notes |
 |---|---|---|---|---|---|---|---|
-| | CPN Tools 4.0.1 | countdown.cpn | | | | | not yet checked |
-| | CPN Tools 4.0.1 | producer-consumer.cpn | | | | | not yet checked |
-| | CPN Tools 4.0.1 | hierarchical.cpn | | | | | not yet checked |
-| | CPN Tools 4.0.1 | records-and-unions.cpn | | | | | not yet checked |
-| | CPN Tools 4.0.1 | simple-protocol.cpn | | | | | not yet checked |
+| 2026-12-10 | CPN Tools 4.0.1 | countdown.cpn | ✅ | ✅ no errors | ✅ dead after 5 steps, `Counter` = 1\`0 | not tried | [screenshot](interop/cpntools-countdown.jpg) |
+| 2026-12-10 | CPN Tools 4.0.1 | producer-consumer.cpn | ✅ | ✅ no errors | ✅ dead with 2\`plum in `Buffer` (2 steps in that run) | not tried | |
+| 2026-12-10 | CPN Tools 4.0.1 | hierarchical.cpn | ✅ | ✅ no errors | ✅ dead after 3 steps, `Output` = 1\`2++1\`4++1\`6, `Log` = 1\`1++1\`2++1\`3 | not tried | Substitution transition, ports and fusion set all accepted |
+| 2026-12-10 | CPN Tools 4.0.1 | records-and-unions.cpn | ✅ | ✅ no errors | ✅ dead after 6 steps, `Done` = 1\`id(1)++1\`id(2) | not tried | |
+| 2026-12-10 | CPN Tools 4.0.1 | simple-protocol.cpn | ✅ | ❌ `Color set "BOOL" not defined` | could not run | not tried | **Our bug**, fixed the same day, see below. [Screenshot](interop/cpntools-simple-protocol-bool-error.jpg) |
+| 2026-12-10 | CPN Tools 4.0.1 | simple-protocol.cpn (fixed) | ✅ | ✅ no errors | ✅ dead after 206 steps, `DataReceived` = 1\`"COLOURED PETRI NET", `NextSend` = `NextRec` = 1\`7 | not tried | Retest after the fix. [Screenshot](interop/cpntools-simple-protocol-fixed.jpg) |
 
-None of these files has been opened in CPN Tools yet, because it does not run on the development
-Mac. Until this table is filled in, F5 is only "done as far as our own tests can tell".
+**Setup.** CPN Tools 4.0.1 on Windows 11 on Arm, in a UTM virtual machine on the development Mac
+(Apple M3), so CPN Tools ran under Windows' x86 emulation. That is fine for checking that the files
+work, but these runs say nothing about CPN Tools' speed (supervisor note 2.6). Each file was opened
+by double-clicking it, run with the *Play* tool (50 steps), and closed without saving. Notes for a
+rerun:
+
+- Run one CPN Tools at a time. Double-clicking a `.cpn` file starts a new one, and a second one
+  could not reach its simulator.
+- The simulator (`cpnmld.x86-cygwin`) prints "Cygwin WARNING: Couldn't compute FAST_CWD pointer"
+  on this Windows. The simulations ran correctly anyway.
+- Windows Firewall asked to let the simulator and Java accept connections from the network. Both
+  were cancelled; CPN Tools only talks to its simulator on the same machine, and it worked.
+
+**What simple-protocol.cpn found.** Its declarations have `var success : BOOL;` and no
+`colset BOOL = bool;`. This tool knows `UNIT`, `BOOL`, `INT`, `INTINF`, `TIME`, `REAL` and `STRING`
+without a declaration. In CPN Tools they are only the standard declarations a new net starts with,
+so a file must declare them. CPN Tools rejected the variable, and then the two arcs that use
+`success`. The other four models declare all their colour sets, which is why they passed. Our own
+tests could not catch this: they read our files back into this tool, which knows `BOOL` anyway. The
+exporter now puts `colset BOOL = bool;` (and the like) first for each standard colour set a model
+uses but does not declare (`CpnToolsWriterTest.standardColourSetsThatAreUsedButNotDeclaredAreDeclared`),
+and [simple-protocol.cpn](../interop/cpn/simple-protocol.cpn) was regenerated. The other four files
+came out byte for byte the same.
+
+The fixed file was opened in CPN Tools the same day: it passes the syntax check and ends with the
+same marking as here. So F5 now holds for all five models in CPN Tools itself. "Saved file runs
+here" (step 5) has not been tried for any file.
 
 ## What a failure would most likely be
 
@@ -63,7 +89,8 @@ file does not open:
   `IndexNode` is the first suspect.
 - **Declarations.** Each declaration is written twice, as XML structure (`<int><with>…`) and as
   layout text, as CPN Tools does. A colour set kind written slightly differently from CPN Tools
-  would show up in the syntax check.
+  would show up in the syntax check. (The one failure so far was here, though not of this kind: a
+  standard colour set used without being declared, see above.)
 - **Label positions.** Inscriptions are placed at fixed offsets from their place or transition,
   and labels may overlap. This is cosmetic.
 

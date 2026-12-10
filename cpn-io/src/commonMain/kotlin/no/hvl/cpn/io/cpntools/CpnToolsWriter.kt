@@ -20,6 +20,7 @@ import no.hvl.cpn.lang.ast.AliasColset
 import no.hvl.cpn.lang.ast.BoolColset
 import no.hvl.cpn.lang.ast.ColsetDecl
 import no.hvl.cpn.lang.ast.ColsetSpec
+import no.hvl.cpn.lang.ast.Declarations
 import no.hvl.cpn.lang.ast.EnumColset
 import no.hvl.cpn.lang.ast.GlobrefDecl
 import no.hvl.cpn.lang.ast.IndexColset
@@ -143,13 +144,9 @@ internal class CpnToolsWriter(
         if (old != null && imported?.declarations == document.declarations) {
             return old
         }
-        val text = SourceText("declarations", document.declarations)
-        val parsed =
-            try {
-                CpnMlParser().parseDeclarations(text)
-            } catch (e: ParseException) {
-                throw ModelFormatException("declarations", "cannot be written to a .cpn file: ${e.message}")
-            }
+        val declarations = withStandardColourSets(parse(document.declarations))
+        val text = SourceText("declarations", declarations)
+        val parsed = parse(declarations)
         val children = mutableListOf<XmlElement>()
         var segmentStart = 0
         val decls = parsed.declarations
@@ -157,11 +154,11 @@ internal class CpnToolsWriter(
             var end = decl.span.end
             // Take the `;` after the declaration, and for the last one any comments after it.
             // ... and a comment on the same line after it, which belongs to it.
-            val semicolon = Regex("""^\s*;([ \t]*\(\*[^\n]*?\*\))*""").find(document.declarations.substring(end))
+            val semicolon = Regex("""^\s*;([ \t]*\(\*[^\n]*?\*\))*""").find(declarations.substring(end))
             if (semicolon != null) end += semicolon.value.length
-            if (i == decls.lastIndex) end = document.declarations.length
+            if (i == decls.lastIndex) end = declarations.length
             val layout =
-                document.declarations.substring(segmentStart, end).trim().let {
+                declarations.substring(segmentStart, end).trim().let {
                     if (it.endsWith(";") ||
                         it.endsWith(")")
                     ) {
@@ -216,6 +213,34 @@ internal class CpnToolsWriter(
                 }
         }
         return element("globbox", children = children)
+    }
+
+    private fun parse(declarations: String): Declarations =
+        try {
+            CpnMlParser().parseDeclarations(SourceText("declarations", declarations))
+        } catch (e: ParseException) {
+            throw ModelFormatException("declarations", "cannot be written to a .cpn file: ${e.message}")
+        }
+
+    /**
+     * [document]'s declarations, with `colset BOOL = bool;` and the like put first for each standard
+     * colour set the model uses but does not declare. This tool knows them without a declaration, but
+     * in CPN Tools they are only the declarations a new net starts with: a file must declare them, or
+     * CPN Tools reports `Color set "BOOL" not defined`.
+     */
+    private fun withStandardColourSets(parsed: Declarations): String {
+        val declared =
+            parsed.declarations
+                .filterIsInstance<ColsetDecl>()
+                .map { it.name.name }
+                .toSet()
+        val used = document.declarations + "\n" + document.pages.flatMap { p -> p.places.map { it.colourSet } }.joinToString("\n")
+        val missing =
+            STANDARD_COLOUR_SETS.filter { (name, _) ->
+                name !in declared && Regex("""(?<![\w'])$name(?![\w'])""").containsMatchIn(used)
+            }
+        if (missing.isEmpty()) return document.declarations
+        return missing.entries.joinToString("\n", postfix = "\n") { (name, type) -> "colset $name = $type;" } + document.declarations
     }
 
     private fun colsetStructure(
@@ -1046,3 +1071,15 @@ private fun XmlElement.insert(
     }
     return copy(children = list)
 }
+
+/** The standard declarations of a new CPN Tools net, which this tool knows without them. */
+private val STANDARD_COLOUR_SETS =
+    linkedMapOf(
+        "UNIT" to "unit",
+        "BOOL" to "bool",
+        "INT" to "int",
+        "INTINF" to "intinf",
+        "TIME" to "time",
+        "REAL" to "real",
+        "STRING" to "string",
+    )

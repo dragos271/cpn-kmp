@@ -199,6 +199,41 @@ class CpnToolsWriterTest {
         assertEquals(traceBefore.marking.toString(), traceAfter.marking.toString())
     }
 
+    /**
+     * Found by opening simple-protocol.cpn in CPN Tools 4.0.1 (2026-12-10): `var success : BOOL;`
+     * without `colset BOOL = bool;` gives `Color set "BOOL" not defined` there, though this tool
+     * knows BOOL without a declaration.
+     */
+    @Test
+    fun standardColourSetsThatAreUsedButNotDeclaredAreDeclared() {
+        fun layouts(written: String) =
+            Xml
+                .parse(written)
+                .root
+                .child("cpnet")!!
+                .child("globbox")!!
+                .elements
+                .map { it.childText("layout") }
+        val places = fromScratch.pages[0].places + PlaceNode("Main.place9", "Ready", "UNIT", "", Point(0.0, 200.0))
+        val model =
+            fromScratch.copy(
+                declarations = fromScratch.declarations + "var success : BOOL;\ncolset BIG = INTINF;\n",
+                pages = listOf(fromScratch.pages[0].copy(places = places), fromScratch.pages[1]),
+            )
+        val written = CpnToolsFormat.write(model)
+        assertEquals(
+            listOf("colset UNIT = unit;", "colset BOOL = bool;", "colset INTINF = intinf;", "colset NO = int with 0..3;"),
+            layouts(written).take(4),
+            "declared first, in CPN Tools' order; INT is not taken for the INT in INTINF",
+        )
+        // Read back, the declarations are there, so writing again adds nothing.
+        val again = CpnToolsFormat.read(written, "scratch").document
+        assertEquals(layouts(written), layouts(CpnToolsFormat.write(again)))
+        // A model that declares its own BOOL keeps it, and gets no second one.
+        val own = model.copy(declarations = "colset BOOL = bool with (no, yes);\n" + model.declarations)
+        assertEquals(1, layouts(CpnToolsFormat.write(own)).count { it!!.startsWith("colset BOOL") })
+    }
+
     @Test
     fun declarationsThatDoNotParseCannotBeWritten() {
         assertFailsWith<ModelFormatException> { CpnToolsFormat.write(fromScratch.copy(declarations = "colset = ;")) }
@@ -211,7 +246,10 @@ class CpnToolsWriterTest {
             val doc = randomNet(Random(seed), appIds = seed % 2 == 0)
             val written = CpnToolsFormat.write(doc)
             val imported = CpnToolsFormat.read(written, doc.name)
-            assertEquals(canonical(doc), canonical(imported.document), "seed $seed")
+            // The only change: a net with UNIT places gets `colset UNIT = unit;`, which CPN Tools needs.
+            val usesUnit = doc.pages.any { p -> p.places.any { it.colourSet == "UNIT" } }
+            val expected = if (usesUnit) doc.copy(declarations = "colset UNIT = unit;\n" + doc.declarations) else doc
+            assertEquals(canonical(expected), canonical(imported.document), "seed $seed")
             val rewritten = CpnToolsFormat.write(imported.document, imported.source)
             assertEquals(written, rewritten, "seed $seed: exporting an unchanged import gives the same bytes")
             val third = CpnToolsFormat.read(rewritten, doc.name)

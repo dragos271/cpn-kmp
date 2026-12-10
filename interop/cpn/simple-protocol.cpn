@@ -7,16 +7,21 @@
   <cpnet>
     <globbox>
       <color id="ID1000082">
+        <id>BOOL</id>
+        <bool/>
+        <layout>colset BOOL = bool;</layout>
+      </color>
+      <color id="ID1000083">
         <id>NO</id>
         <int/>
         <layout>colset NO = int;</layout>
       </color>
-      <color id="ID1000083">
+      <color id="ID1000084">
         <id>DATA</id>
         <string/>
         <layout>colset DATA = string;</layout>
       </color>
-      <color id="ID1000084">
+      <color id="ID1000085">
         <id>NOxDATA</id>
         <product>
           <id>NO</id>
@@ -24,7 +29,7 @@
         </product>
         <layout>colset NOxDATA = product NO * DATA;</layout>
       </color>
-      <var id="ID1000085">
+      <var id="ID1000086">
         <type>
           <id>NO</id>
         </type>
@@ -32,7 +37,7 @@
         <id>k</id>
         <layout>var n, k : NO;</layout>
       </var>
-      <var id="ID1000086">
+      <var id="ID1000087">
         <type>
           <id>DATA</id>
         </type>
@@ -40,7 +45,7 @@
         <id>data</id>
         <layout>var d, data : DATA;</layout>
       </var>
-      <var id="ID1000087">
+      <var id="ID1000088">
         <type>
           <id>BOOL</id>
         </type>
@@ -702,7 +707,7 @@
       <constraints/>
     </page>
     <instances>
-      <instance id="ID1000088" page="ID1000000"/>
+      <instance id="ID1000089" page="ID1000000"/>
     </instances>
     <options>
       <option name="realtimestamp">
@@ -922,9 +927,9 @@
       </option>
     </options>
     <binders>
-      <cpnbinder id="ID1000090" x="100" y="50" width="800" height="600">
+      <cpnbinder id="ID1000091" x="100" y="50" width="800" height="600">
         <sheets>
-          <cpnsheet id="ID1000089" panx="-6.000000" pany="-5.000000" zoom="1.000000" instance="ID1000088">
+          <cpnsheet id="ID1000090" panx="-6.000000" pany="-5.000000" zoom="1.000000" instance="ID1000089">
             <zorder>
               <position value="0"/>
             </zorder>
