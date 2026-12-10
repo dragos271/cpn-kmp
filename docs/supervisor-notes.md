@@ -12,7 +12,7 @@ the start of each task and update it at the end.
 | 1.2 | Compare a feature matrix: what is supported, what is not | ✅ | [comparison.md](comparison.md) |
 | 1.3 | **Stable under multiple import/export cycles (important)** | ✅ 49 corpus models and 500 random nets, 5-cycle fixed point, in CI | F6 in [feature-spec.md](feature-spec.md) |
 | 1.4 | Import existing `.cpn` files from the web | ✅ 49/49 import, 35/49 run | [corpus-results.md](corpus-results.md) |
-| 1.5 | Create `.cpn` files from scratch with our tool, and run them in another CPN tool | 🟡 Opened in CPN Tools 4.0.1 (Windows 11 VM, 2026-12-10): all 5 models give the same final marking as ours. One first failed on a missing `colset BOOL = bool;`, our export bug; fixed and retested the same day. Not yet tried: saving in CPN Tools and running the saved file here | [interop-log.md](interop-log.md) |
+| 1.5 | Create `.cpn` files from scratch with our tool, and run them in another CPN tool | ✅ Opened in CPN Tools 4.0.1 (Windows 11 VM, 2026-12-10): all 5 models give the same final marking as ours. One first failed on a missing `colset BOOL = bool;`, our export bug; fixed and retested the same day. Saved by CPN Tools and read back here, all 5 run the same (kept in `interop/cpn-tools-saved`, checked by a test) | [interop-log.md](interop-log.md) |
 | 1.6 | Timed nets: token availability, delays on arcs and transitions, integer time | ✅ | F7 |
 | 1.7 | Look at the report at the end of the PDF | ✅ CPN Tools standard report; Garvik's Appendix B sizes all match | [reports/](reports/), [reference/garvik-2022](../reference/garvik-2022/README.md) |
 | 1.8 | Document the whole process and the prompts | ✅ | [ai-process.md](ai-process.md) §1–2 |

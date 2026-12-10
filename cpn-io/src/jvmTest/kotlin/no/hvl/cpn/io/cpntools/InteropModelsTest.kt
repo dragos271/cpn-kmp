@@ -44,4 +44,28 @@ class InteropModelsTest {
             }
         }
     }
+
+    /**
+     * The round trip back: each file in interop/cpn-tools-saved is the one in interop/cpn, opened and
+     * saved by CPN Tools 4.0.1 on 2026-12-10. CPN Tools rewrites the whole file, so this reads XML that
+     * CPN Tools wrote, not this tool.
+     */
+    @Test
+    fun filesSavedByCpnToolsRunLikeTheirSource() {
+        for ((name, source) in sources) {
+            val original = assertNotNull(ModelFiles.open(source.readBytes(), name).net, name)
+            val saved = File(root, "interop/cpn-tools-saved/$name.cpn")
+            assertEquals(
+                true,
+                saved.readText(Charsets.ISO_8859_1).contains("""<generator tool="CPN Tools""""),
+                "$name: not saved by CPN Tools",
+            )
+            val reread = assertNotNull(ModelFiles.open(saved.readBytes(), name).net, name)
+            for (seed in 1L..3L) {
+                val a = Simulator(original, seed).apply { run(500) }
+                val b = Simulator(reread, seed).apply { run(500) }
+                assertEquals(a.trace.map { it.toString() }, b.trace.map { it.toString() }, "$name, seed $seed")
+            }
+        }
+    }
 }

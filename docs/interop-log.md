@@ -44,12 +44,12 @@ is a second, independent check.
 
 | Date | Tool and version | File | Opens | Syntax check | Same final marking | Saved file runs here | Notes |
 |---|---|---|---|---|---|---|---|
-| 2026-12-10 | CPN Tools 4.0.1 | countdown.cpn | ✅ | ✅ no errors | ✅ dead after 5 steps, `Counter` = 1\`0 | not tried | [screenshot](interop/cpntools-countdown.jpg) |
-| 2026-12-10 | CPN Tools 4.0.1 | producer-consumer.cpn | ✅ | ✅ no errors | ✅ dead with 2\`plum in `Buffer` (2 steps in that run) | not tried | |
-| 2026-12-10 | CPN Tools 4.0.1 | hierarchical.cpn | ✅ | ✅ no errors | ✅ dead after 3 steps, `Output` = 1\`2++1\`4++1\`6, `Log` = 1\`1++1\`2++1\`3 | not tried | Substitution transition, ports and fusion set all accepted |
-| 2026-12-10 | CPN Tools 4.0.1 | records-and-unions.cpn | ✅ | ✅ no errors | ✅ dead after 6 steps, `Done` = 1\`id(1)++1\`id(2) | not tried | |
-| 2026-12-10 | CPN Tools 4.0.1 | simple-protocol.cpn | ✅ | ❌ `Color set "BOOL" not defined` | could not run | not tried | **Our bug**, fixed the same day, see below. [Screenshot](interop/cpntools-simple-protocol-bool-error.jpg) |
-| 2026-12-10 | CPN Tools 4.0.1 | simple-protocol.cpn (fixed) | ✅ | ✅ no errors | ✅ dead after 206 steps, `DataReceived` = 1\`"COLOURED PETRI NET", `NextSend` = `NextRec` = 1\`7 | not tried | Retest after the fix. [Screenshot](interop/cpntools-simple-protocol-fixed.jpg) |
+| 2026-12-10 | CPN Tools 4.0.1 | countdown.cpn | ✅ | ✅ no errors | ✅ dead after 5 steps, `Counter` = 1\`0 | ✅ same state space and runs | [screenshot](interop/cpntools-countdown.jpg) |
+| 2026-12-10 | CPN Tools 4.0.1 | producer-consumer.cpn | ✅ | ✅ no errors | ✅ dead with 2\`plum in `Buffer` (2 steps in that run) | ✅ same state space and runs | |
+| 2026-12-10 | CPN Tools 4.0.1 | hierarchical.cpn | ✅ | ✅ no errors | ✅ dead after 3 steps, `Output` = 1\`2++1\`4++1\`6, `Log` = 1\`1++1\`2++1\`3 | ✅ same state space and runs | Substitution transition, ports and fusion set all accepted |
+| 2026-12-10 | CPN Tools 4.0.1 | records-and-unions.cpn | ✅ | ✅ no errors | ✅ dead after 6 steps, `Done` = 1\`id(1)++1\`id(2) | ✅ same state space and runs | |
+| 2026-12-10 | CPN Tools 4.0.1 | simple-protocol.cpn | ✅ | ❌ `Color set "BOOL" not defined` | could not run | — | **Our bug**, fixed the same day, see below. [Screenshot](interop/cpntools-simple-protocol-bool-error.jpg) |
+| 2026-12-10 | CPN Tools 4.0.1 | simple-protocol.cpn (fixed) | ✅ | ✅ no errors | ✅ dead after 206 steps, `DataReceived` = 1\`"COLOURED PETRI NET", `NextSend` = `NextRec` = 1\`7 | ✅ same state space and runs | Retest after the fix. [Screenshot](interop/cpntools-simple-protocol-fixed.jpg) |
 
 **Setup.** CPN Tools 4.0.1 on Windows 11 on Arm, in a UTM virtual machine on the development Mac
 (Apple M3), so CPN Tools ran under Windows' x86 emulation. That is fine for checking that the files
@@ -76,8 +76,16 @@ and [simple-protocol.cpn](../interop/cpn/simple-protocol.cpn) was regenerated. T
 came out byte for byte the same.
 
 The fixed file was opened in CPN Tools the same day: it passes the syntax check and ends with the
-same marking as here. So F5 now holds for all five models in CPN Tools itself. "Saved file runs
-here" (step 5) has not been tried for any file.
+same marking as here. So F5 now holds for all five models in CPN Tools itself.
+
+**The round trip back (step 5).** Each of the five files was then opened in CPN Tools and saved with
+*Save net*, which rewrites the whole file in CPN Tools' own way (the files grew by about half, e.g.
+countdown.cpn from 12 to 18 KB). Read back into this tool, every saved file has the same state space
+as the file we wrote (nodes, arcs and dead markings), and gives the same final marking with the same
+seed. The saved files are kept in [interop/cpn-tools-saved](../interop/cpn-tools-saved), and
+`InteropModelsTest.filesSavedByCpnToolsRunLikeTheirSource` checks on every build that each still
+runs step for step like its source. To get the files out of the virtual machine, they were sent to
+the Mac over UTM's private network (a small upload page and server, used only for this).
 
 ## What a failure would most likely be
 
@@ -97,7 +105,8 @@ file does not open:
 ## Automated checks (run in CI)
 
 - `InteropModelsTest`: each committed `.cpn` file is exactly what `cpn convert` writes for its
-  source, and it runs with the same trace as its source for seeds 1, 2 and 3.
+  source, and it runs with the same trace as its source for seeds 1, 2 and 3. The same holds for
+  each file CPN Tools saved (`interop/cpn-tools-saved`).
 - `CpnToolsWriterTest.aModelMadeFromScratchBecomesACompleteCpnToolsFile` checks a model made from
   scratch:
   - it has every top-level element CPN Tools writes;
