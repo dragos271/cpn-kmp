@@ -1,6 +1,6 @@
 # Comparison with CPN Tools and the earlier HVL tools
 
-Last updated 2026-11-23. This file is regenerated as features land; the status of each of our
+Last updated 2026-12-11. This file is regenerated as features land; the status of each of our
 features is in [feature-spec.md](feature-spec.md).
 
 ## The tools
@@ -11,7 +11,7 @@ features is in [feature-spec.md](feature-spec.md).
 | Language / stack | SML simulator, BETA GUI | F# / .NET | JavaScript, Electron, GoJS | Kotlin Multiplatform, Compose |
 | Runs on | Windows (others via Wine) | .NET 6 (Windows, macOS, Linux) | Electron desktop | JVM, JS, Wasm, native; app on desktop + web |
 | Source | Open source (cpntools.org) | Private repository `smartoceanplatform/cpn-simulator`; we have a copy (2026-11-23) | **Private**: `smartoceanplatform/cpn-editor` | Public: `dragos271/cpn-kmp` |
-| Ran by us? | Not yet (needs Windows or Wine) | Yes, 2026-11-23, on .NET 8: his 5 models in 11 sizes ([performance.md](performance.md)) | **No**: repository is private | Yes, in CI on 3 OSes |
+| Ran by us? | Yes, 2026-12-10: CPN Tools 4.0.1 in a Windows 11 VM, to open our `.cpn` files ([interop-log.md](interop-log.md)). Not timed: the VM emulates x86 | Yes, 2026-11-23, on .NET 8: his 5 models in 11 sizes ([performance.md](performance.md)) | **No**: repository is private | Yes, in CI on 3 OSes |
 
 **Source of the facts.** For Garvik's tool, the facts come from his thesis (*A Compiler and
 Runtime Environment for Execution of CPN Models*, HVL 2022) and, since 2026-11-23, from his source
@@ -29,6 +29,12 @@ and 7).
 space size of 11 models. Our state space gives the same nodes and arcs for all 11 (from 11 / 30 up
 to 59 050 / 314 946), checked in CI; see [reference/garvik-2022](../reference/garvik-2022/README.md).
 This also found and fixed one bug in our engine.
+
+**Our files in CPN Tools.** On 2026-12-10 the five models in [interop/cpn](../interop/cpn) were opened in
+CPN Tools 4.0.1: all pass its syntax check and end with the same marking as here. One first failed
+on a missing `colset BOOL = bool;`, an export bug our own tests could not catch, fixed the same day.
+The five files saved again by CPN Tools run step for step the same here, checked in CI
+([interop-log.md](interop-log.md)).
 
 Cells marked **?** need the tool to be run. Gjesdal's editor is still private.
 
@@ -66,11 +72,11 @@ Cells marked **?** need the tool to be run. Gjesdal's editor is still private.
 | Standard state-space report | ✅ | 🟡 size only | ❌ | ✅ | `cpn statespace --report`: bounds, home, liveness, fairness ([examples](reports/)) |
 | **Files** | | | | | |
 | Reads `.cpn` | ✅ | 🟡 with F# inscriptions | ❌ (future work §7.3) | ✅ | 49/49 corpus models import, 35/49 run ([results](corpus-results.md)) |
-| Writes `.cpn` | ✅ | ❌ | ❌ | ✅ | Unchanged models byte for byte; models made in the app as complete files (not yet opened in CPN Tools) |
+| Writes `.cpn` | ✅ | ❌ | ❌ | ✅ | Unchanged models byte for byte; models made in the app as complete files. Opened in CPN Tools 4.0.1: same results on all 5 test models, and files saved by CPN Tools run the same here ([log](interop-log.md)) |
 | Own JSON format | ❌ | ❌ | ✅ GoJS model JSON | ✅ | Documented in json-format.md |
 | Stable under repeated save/open | ✅ | n/a | ❌ known bugs: sizes and arc ports lost on reload (§7.3.1–7.3.2) | ✅ | Tested in CI: 49 corpus models and 500 random nets, 5-cycle fixed point |
 | **Engineering** | | | | | |
-| Automated tests | ? | 🟡 7 multiset unit tests | ❌ none described | ✅ ~240 tests × 4 runtimes | |
+| Automated tests | ? | 🟡 7 multiset unit tests | ❌ none described | ✅ ~370 tests × 4 runtimes | |
 | CI on several OSes | ❌ | ❌ | ❌ | ✅ Linux, macOS, Windows | |
 | Runs in a browser | ❌ | ❌ | ❌ (Electron) | ✅ Wasm | |
 
@@ -145,13 +151,18 @@ In short (2026-11-25): ours simulates 1.6–4× faster than his compiled F#, and
 spaces up to several hundred times faster, because his exploration is quadratic. On 2026-11-23 his
 was still faster on small models; profiling and caching pure inscriptions turned that around.
 
+On models whose queues grow, such as the supervisor's `Pathology.cpn`, the changes of 2026-11-30
+(guards checked as soon as their variables are bound, no rebuilding of a place's tokens) made ours
+4–13× faster with the same results ([supervisor-pathology-model.md](supervisor-pathology-model.md#performance-on-this-model)).
+CPN Tools itself has not been timed by us: the only CPN Tools times are those in Garvik's Appendix B.
+
 ## Gjesdal's requirements applied to our tool
 
 Gjesdal graded their editor against requirements R1–R9 (thesis Table 2.1, graded in Table 6.1).
 Here are the same requirements graded for our tool with the same scale, to make the two directly
 comparable.
 
-| ID | Requirement | Gjesdal (2023) | Ours (2026-11-09) | Why |
+| ID | Requirement | Gjesdal (2023) | Ours (2026-12-11) | Why |
 |---|---|---|---|---|
 | R1 | Places | High | High | Names, colour sets, initial and current marking |
 | R2 | Transitions | High | High | Guards; enabled transitions are highlighted while simulating |
@@ -159,7 +170,7 @@ comparable.
 | R4 | Arcs | High | High | Inscriptions are type-checked; arcs can go both ways |
 | R5 | Substitution transitions | Medium | High | Pages, port/socket assignment, one tab per page instance |
 | R6 | Runtime environment | Medium | High | Desktop and web from one code base; a real simulator |
-| R7 | Saving and loading | Medium | Medium | Files with dialogs work; `.cpn` is still missing |
+| R7 | Saving and loading | Medium | High | Files with dialogs; reads and writes `.cpn`, checked in CPN Tools itself (2026-12-10) |
 | R8 | Modularity (submodules in separate files) | High | Low | We keep CPN Tools' one-file model on purpose, for `.cpn` compatibility |
 | R9 | Common editing operations | High | Medium | Undo and redo work; copy and paste do not yet |
 
