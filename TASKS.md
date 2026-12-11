@@ -264,11 +264,6 @@ Runs alongside the iterations. The engine stays headless; the app only uses `cpn
   *Status:* the report is done (Analyse mode, T5.7); an explorable graph remains.
 - **A8 Distribution.** Desktop installers (dmg / msi / deb) and the web build published from CI (e.g. GitHub Pages).
 
-## Supervisor feedback
-
-Every point from the supervisor meetings (2026-11-09 and 2026-11-23) is tracked in
-[docs/supervisor-notes.md](docs/supervisor-notes.md), with its status. Check it before starting a task.
-
 ## Iteration I5 — Performance and the pathology lab (supervisor meeting 2026-11-23)
 
 - **T5.1 Repeat Garvik's performance study.** His tool and ours on the same machine

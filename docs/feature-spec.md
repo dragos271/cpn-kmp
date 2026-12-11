@@ -10,8 +10,7 @@ The reasons behind the features are in [vision.md](vision.md), and the order of 
 [TASKS.md](../TASKS.md). Work produced by the AI is accepted against these DoDs, as described in
 [ai-process.md](ai-process.md).
 
-Status values: **done**, **partial**, **not started**. Every point from the supervisor meetings is
-tracked in [supervisor-notes.md](supervisor-notes.md).
+Status values: **done**, **partial**, **not started**.
 
 ## Definition of done for every feature
 
