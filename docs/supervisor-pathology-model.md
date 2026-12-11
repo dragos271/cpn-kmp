@@ -1,7 +1,6 @@
 # The supervisor's `Pathology.cpn` in cpn-kmp
 
-The supervisor cancelled the meeting of 2026-11-30 and suggested we look at `samples/Pathology.cpn`
-in the public repository [webminz/cpnui](https://github.com/webminz/cpnui), a browser-based CPN
+[webminz/cpnui](https://github.com/webminz/cpnui), a browser-based CPN
 editor (Angular, built mostly with Claude Code according to its README). This file records what we
 found on 2026-11-30. The model itself is not copied into this repository.
 
